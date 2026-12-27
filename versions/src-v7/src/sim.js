@@ -1,0 +1,607 @@
+// All game rules, free of drawing, so test/bot.mjs can play it without a screen.
+// d = metres along the road, x = metres across it (right is +). Own lanes are x > 0, oncoming x < 0.
+
+import { Arms, DROP_TEXT } from './arms.js';
+
+export const ROAD_HALF = 8;
+export const LANES = [-6, -2, 2, 6];
+export const FIRST_LIGHT = 180; // this and LIGHT_GAP must sit in the middle of 40 m street pieces
+export const LIGHT_GAP = 640; // metres between red lights
+
+// Tuning: when each wave joins, in seconds after the first red light.
+export const STAGES = [
+  { at: 0, name: 'Motorcycle cops', tip: 'Sideswipe them, or lead them into traffic', speed: 30, moto: 2, car: 0, buggy: 0 },
+  { at: 25, name: 'Patrol cars', tip: 'Dodge when they flash, then let them crash', speed: 32, moto: 2, car: 2, buggy: 0 },
+  { at: 52, name: 'Police chopper', tip: 'Get out of the red dots', speed: 34, moto: 1, car: 2, buggy: 0 },
+  { at: 82, name: 'Tanks', tip: 'Leave the red circle before the shell lands', speed: 36, moto: 1, car: 1, buggy: 0 },
+  { at: 112, name: 'Attack buggies', tip: 'They pass you and drop mines', speed: 38, moto: 1, car: 1, buggy: 2 },
+  { at: 145, name: 'Missiles', tip: 'Swerve when the circle locks', speed: 40, moto: 1, car: 2, buggy: 2 },
+];
+
+export const TRAFFIC = {
+  sedan: { hw: 0.95, hl: 2.2 }, taxi: { hw: 0.95, hl: 2.2 }, jeepney: { hw: 1.1, hl: 3.2 },
+  tricycle: { hw: 0.95, hl: 1.3 }, truck: { hw: 1.15, hl: 3.6 }, bus: { hw: 1.25, hl: 5 },
+};
+const TRAFFIC_BAG = ['sedan', 'sedan', 'taxi', 'jeepney', 'jeepney', 'tricycle', 'tricycle', 'truck', 'bus'];
+const COPS = {
+  moto: { hw: 0.4, hl: 1.1, adv: 14, dmg: 8, skill: 0.72, points: 300, hp: 2 },
+  car: { hw: 1, hl: 2.3, adv: 12, dmg: 15, skill: 0.5, points: 500, hp: 4 },
+  buggy: { hw: 1.1, hl: 1.9, adv: 17, dmg: 16, skill: 0.75, points: 700, hp: 4 },
+  mob: { hw: 1, hl: 2.4, adv: 16, dmg: 12, skill: 0.8, points: 800, hp: 5 }, // angry people on a cab, with molotovs
+};
+const BIKE = { hw: 0.32, hl: 1 };
+
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+export function seeded(n) {
+  let s = n >>> 0;
+  return () => {
+    s = (s + 0x6d2b79f5) | 0;
+    let t = Math.imul(s ^ (s >>> 15), 1 | s);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+export class Sim extends Arms {
+  constructor(seed = 1, startStage = 0, up = {}) {
+    super();
+    this.rnd = seeded(seed);
+    this.nextId = 1;
+    this.time = 0;
+    this.up = { engine: 0, nitro: 0, tires: 0, head: 0, feet: 0, stash: 0, ...up }; // garage levels, 0 to 3
+    this.chase = -1; // seconds since the first red light, -1 before it
+    this.startStage = startStage;
+    this.stage = 0; // 0 = not wanted yet, 1..6 = STAGES[stage-1]
+    this.score = 0;
+    this.combo = 0;
+    this.comboT = 0;
+    this.over = null; // 'wrecked' | 'busted'
+    this.stats = { near: 0, takedowns: 0, lights: 0, kamote: 0, topSpeed: 0, wheelie: 0 };
+    this.p = { x: 2, d: 0, v: 20, vx: 0, armor: 100, nitro: 0.4, boosting: false, inv: 0, bust: 0, calm: 0, wheel: 0, wheelT: 0, wheelRest: 0 };
+    this.traffic = [];
+    this.cops = [];
+    this.tanks = [];
+    this.mines = [];
+    this.strikes = [];
+    this.pickups = [];
+    this.chopper = null;
+    this.events = [];
+    this.lightAt = FIRST_LIGHT;
+    this.crossSent = false;
+    this.laneT = [2.5, 1.5, 1, 2];
+    this.copT = 1.2;
+    this.tankT = 0;
+    this.missileT = 0;
+    this.wrenchT = 20;
+    this.nextKamote = 60;
+    this.slow = 0; // seconds of slow motion left
+    this.cut = 1;
+    this.arm();
+    this.p.nitro += this.up.nitro * 0.15;
+    this.p.grenades += this.up.stash * 2;
+    if (this.up.stash > 1) this.p.freezes = 1;
+    if (this.up.stash > 2) Object.assign(this.p, { gun: 'smg', ammo: 90 });
+    // The quiet opening: cars waiting at the red light, with your lane open.
+    this.addTraffic('jeepney', 6, FIRST_LIGHT - 13, 0, 1);
+    this.addTraffic('sedan', 6, FIRST_LIGHT - 20.5, 0, 1);
+    this.addTraffic('tricycle', -2, FIRST_LIGHT + 12, 0, -1);
+    this.addTraffic('taxi', -6, FIRST_LIGHT + 13, 0, -1);
+  }
+
+  get mult() { return Math.min(8, 1 + Math.floor(this.combo / 3)); }
+  range(a, b) { return a + (b - a) * this.rnd(); }
+  pick(list) { return list[Math.floor(this.rnd() * list.length)]; }
+  emit(type, data = {}) { this.events.push({ type, ...data }); }
+
+  award(points, label, x, d) {
+    const total = Math.round(points * this.mult * this.cut);
+    this.score += total;
+    this.emit('score', { points: total, label, x, d });
+  }
+
+  addTraffic(kind, x, d, v, dir) {
+    const t = { id: this.nextId++, kind, x, d, v, cruise: v || 12, dir, vx: 0, cross: false, wrecked: 0, passed: d < this.p.d, ...TRAFFIC[kind] };
+    this.traffic.push(t);
+    return t;
+  }
+
+  step(dt, input) {
+    if (this.over) return;
+    if (this.slow > 0) { this.slow -= dt; dt *= 0.35; }
+    this.time += dt;
+    const w = this.frozen ? dt * 0.02 : dt; // time freeze: the rider moves on, the world hardly does
+    this.stepPlayer(dt, input);
+    this.stepLights();
+    this.stepDirector(dt, w);
+    this.stepTraffic(w);
+    this.stepCops(w);
+    this.stepTanks(w);
+    this.stepChopper(w);
+    this.stepStrikes(w);
+    this.stepArms(dt, w, input);
+    this.stepPickups();
+    this.stepBust(w);
+  }
+
+  stepPlayer(dt, input) {
+    const p = this.p;
+    const up = this.up, cruise = (this.stage ? STAGES[this.stage - 1].speed : 24) * (1 + up.engine * 0.04);
+    let target = cruise * (input.y > 0 ? 1.18 : 1);
+    if (input.y < 0) target = 12;
+    p.boosting = !!input.nitro && p.nitro > 0.02;
+    if (p.boosting) { target = cruise + 18; p.nitro = Math.max(0, p.nitro - dt * 0.28 * (1 - up.nitro * 0.17)); }
+    p.v += clamp(target - p.v, (input.y < 0 ? -26 : -10) * dt, (p.boosting ? 30 : 11 + up.engine * 3) * dt);
+    p.vx += (clamp(input.x, -1, 1) * (8.5 + p.v * 0.09) * (1 + up.tires * 0.08) - p.vx) * Math.min(1, dt * (9 + up.tires * 2));
+    // Wheelie: hold faster at speed. It pays every second, but the bike turns less.
+    // After 4 seconds the front wheel drops and needs a rest, so holding the key forever is no plan.
+    p.wheelRest = Math.max(0, p.wheelRest - dt);
+    if (p.wheelT > 4) p.wheelRest = 3;
+    const rise = input.y > 0 && p.v > 22 && p.inv <= 0 && !p.wheelRest && !p.y;
+    p.wheel = clamp(p.wheel + (rise ? dt * 1.8 : -dt * 3), 0, 1);
+    if (p.wheel > 0.6) {
+      p.wheelT += dt;
+      this.stats.wheelie = Math.max(this.stats.wheelie, p.wheelT);
+      this.score += p.v * dt * this.mult;
+    } else {
+      if (p.wheelT > 1.5) this.award(Math.round(p.wheelT * 40), 'WHEELIE', p.x, p.d + 6);
+      p.wheelT = 0;
+    }
+    p.x += p.vx * (1 - p.wheel * 0.4) * dt;
+    const edge = ROAD_HALF + 0.3;
+    if (Math.abs(p.x) > edge) {
+      p.x = Math.sign(p.x) * edge;
+      p.vx = 0;
+    }
+    p.d += p.v * dt;
+    p.inv = Math.max(0, p.inv - dt);
+    p.calm += dt; // the bike slowly recovers while nothing hits it
+    if (p.calm > 3) p.armor = Math.min(100, p.armor + dt * 2.5);
+    this.stats.topSpeed = Math.max(this.stats.topSpeed, p.v);
+    this.oncoming = p.x < -0.4;
+    this.score += p.v * dt * 0.5 * this.mult * (this.oncoming ? 2 : 1);
+    if (this.combo > 0 && (this.comboT -= dt) <= 0) { this.combo = 0; this.emit('comboLost'); }
+  }
+
+  addCombo(n = 1) { this.combo += n; this.comboT = 4.5; }
+
+  hit(damage, source, grace = 1.3) {
+    const p = this.p;
+    if (p.inv > 0 || this.over || this.wave) return false;
+    p.armor = Math.max(0, p.armor - damage * (1 - this.up.head * 0.1));
+    p.inv = grace;
+    p.calm = 0;
+    this.combo = 0;
+    this.emit('hit', { damage, source });
+    if (p.armor <= 0) { this.over = 'wrecked'; this.emit('over', { why: 'wrecked' }); }
+    return true;
+  }
+
+  stepLights() {
+    const p = this.p;
+    const eta = (this.lightAt - p.d) / Math.max(p.v, 10);
+    if (!this.crossSent && eta < 3.4) {
+      this.crossSent = true;
+      const first = this.stage === 0;
+      // Where each crossing vehicle will be when you arrive. A gap always stays open.
+      const list = first ? [[-17, 1, -3.5], [19, -1, 3.5]] : [[this.range(-13, -5), 1, -3.5], [this.range(4, 13), -1, 3.5]];
+      if (this.stage > 2) list.push([this.range(20, 26), 1, -3.5]);
+      for (const [xa, side, off] of list) {
+        const speed = this.range(12, 16) * side;
+        const t = this.addTraffic(this.pick(['sedan', 'taxi', 'jeepney', 'truck']), xa - speed * eta, this.lightAt + off, 0, 1);
+        t.cross = true;
+        t.vx = speed;
+        [t.hw, t.hl] = [t.hl, t.hw];
+      }
+    }
+    if (p.d > this.lightAt) {
+      this.stats.lights++;
+      this.emit('redlight', { d: this.lightAt });
+      this.award(500, 'RED LIGHT', p.x, p.d);
+      this.addCombo();
+      if (this.chase < 0) this.chase = this.startStage ? STAGES[this.startStage - 1].at : 0;
+      this.lightAt += LIGHT_GAP;
+      this.crossSent = false;
+    }
+  }
+
+  newChopper() { this.chopper = { x: 14, d: this.p.d - 60, y: 16, fireT: 4.5, aimX: this.p.x }; }
+
+  stepDirector(dt, w) {
+    const p = this.p;
+    if (this.chase >= 0) {
+      this.chase += w;
+      let s = 0;
+      while (s < STAGES.length && this.chase >= STAGES[s].at) s++;
+      if (s !== this.stage) {
+        this.stage = s;
+        if (s > 1) this.award(1000, 'SURVIVED THE WAVE', p.x, p.d);
+        this.emit('stage', { stage: s });
+        this.copT = 1;
+        if (s >= 3 && !this.chopper) this.newChopper();
+        if (s === 4) this.tankT = 1;
+        if (s === 6) this.missileT = 2.5;
+      }
+      const S = STAGES[s - 1];
+      const late = Math.max(0, this.chase - 170) / 60; // endless ramp after the last wave
+      if ((this.copT -= w) <= 0) {
+        const open = ['buggy', 'car', 'moto'].filter((k) => this.cops.filter((c) => c.kind === k).length < S[k] + (late > 1 ? 1 : 0));
+        if (open.length) this.addCop(open[0]);
+        this.copT = this.range(1.6, 3) / (1 + late * 0.3);
+      }
+      if (s >= 4 && (this.tankT -= w) <= 0) {
+        this.addTank();
+        this.tankT = (s === 4 ? 6.5 : 12) / (1 + late * 0.3);
+      }
+      if (s >= 6 && (this.missileT -= w) <= 0) {
+        this.strikes.push({ id: this.nextId++, kind: 'missile', x: p.x, d: p.d + p.v * 2.4, t: 2.4, T: 2.4, r: 3.2, locked: false });
+        this.emit('missile');
+        this.missileT = this.range(3.6, 5.5) / (1 + late * 0.35);
+      }
+    }
+    // Everyday traffic
+    const density = this.stage ? 1 + Math.min(this.stage, 4) * 0.06 : 0.6;
+    for (let i = 0; i < 4; i++) {
+      if ((this.laneT[i] -= dt) > 0) continue;
+      const own = LANES[i] > 0;
+      const kind = this.pick(TRAFFIC_BAG);
+      const d = p.d + (own ? 230 : 270);
+      const hl = TRAFFIC[kind].hl;
+      const blocked = Math.abs(d - this.lightAt) < 16 || Math.abs(d - this.lightAt - LIGHT_GAP) < 16
+        || this.traffic.some((t) => !t.cross && Math.abs(t.x - LANES[i]) < 2 && Math.abs(t.d - d) < t.hl + hl + 8)
+        || this.tanks.some((t) => Math.abs(t.x - LANES[i]) < 3 && Math.abs(t.d - d) < 25);
+      if (blocked) { this.laneT[i] = 0.3; continue; }
+      const v = this.range(9, 14);
+      this.addTraffic(kind, LANES[i] + this.range(-0.25, 0.25), d, own ? v : -v, own ? 1 : -1).cruise = v;
+      this.laneT[i] = this.range(own ? 1.9 : 1.4, own ? 5 : 3.8) / density;
+    }
+    // Kamote (sweet potatoes) lie on the lane lines, where the lane-splitting is
+    if (p.d + 180 > this.nextKamote) {
+      const x = this.pick([-4, 0, 4, 4, 0]);
+      for (let i = 0; i < 5; i++) this.pickups.push({ id: this.nextId++, kind: 'kamote', x, d: this.nextKamote + i * 7 });
+      this.nextKamote += this.range(130, 220);
+    }
+    if ((this.wrenchT -= dt) <= 0) {
+      this.wrenchT = this.range(17, 24);
+      if (p.armor < 80) this.pickups.push({ id: this.nextId++, kind: 'wrench', x: this.pick([-4, 0, 4]), d: p.d + 170 });
+    }
+  }
+
+  wreckTraffic(t, vx) {
+    t.wrecked = 0.001;
+    t.vx = vx;
+    this.emit('crash', { x: t.x, d: t.d });
+  }
+
+  stepTraffic(dt) {
+    const p = this.p;
+    for (const t of this.traffic) {
+      if (t.wrecked) {
+        t.wrecked += dt;
+        t.v *= 1 - Math.min(1, dt * 0.8);
+        t.d += t.v * dt;
+        t.x += t.vx * dt;
+        continue;
+      }
+      if (t.cross) {
+        t.x += t.vx * dt;
+      } else {
+        // Stop at the red light, and behind whoever is in front.
+        let gap = Infinity;
+        if (t.dir > 0 && t.d + t.hl < this.lightAt - 8) gap = this.lightAt - 9 - t.d - t.hl;
+        if (t.dir < 0 && t.d - t.hl > this.lightAt + 8) gap = t.d - t.hl - this.lightAt - 9;
+        for (const o of this.traffic) {
+          if (o === t || o.cross || o.wrecked || Math.abs(o.x - t.x) > 1.6) continue;
+          const ahead = (o.d - t.d) * t.dir;
+          if (ahead > 0) gap = Math.min(gap, ahead - o.hl - t.hl - 1.8);
+        }
+        const want = Math.min(t.cruise, gap <= 0 ? 0 : Math.sqrt(12 * gap));
+        const now = Math.abs(t.v);
+        t.v = (now + clamp(want - now, -14 * dt, 5 * dt)) * t.dir;
+        t.d += t.v * dt;
+      }
+      // Contact with the rider
+      const dx = t.x - p.x;
+      const dd = t.d - p.d;
+      const ox = t.hw + BIKE.hw - Math.abs(dx);
+      const od = t.hl + BIKE.hl - Math.abs(dd);
+      if (ox > 0 && od > 0 && p.y > 0.9) {
+        // Flying over it
+        if (!t.jumped && p.air) { t.jumped = t.touched = true; p.over++; this.addCombo(); this.award(200, `JUMPED A ${t.kind.toUpperCase()}`, p.x, p.d + 4); }
+      } else if (ox > 0 && od > 0 && p.inv <= 0) {
+        t.touched = true;
+        if (!t.cross && ox < 0.38 && od > 0.5) {
+          p.x -= Math.sign(dx) * ox;
+          p.vx = -Math.sign(dx) * 5;
+          p.v *= 0.86;
+          this.hit(5, 'scrape', 0.7);
+        } else {
+          this.hit(24, t.kind, 1.7);
+          p.v *= 0.45;
+          this.wreckTraffic(t, (dx >= 0 ? 1 : -1) * 6);
+          t.v = p.v + 9;
+        }
+      }
+      if (!t.passed && dd < -t.hl * 0.5) {
+        t.passed = true;
+        if (!t.touched && !t.cross && p.inv <= 0 && ox > -0.95 && ox <= 0) {
+          this.stats.near++;
+          this.addCombo();
+          p.nitro = Math.min(1, p.nitro + 0.07);
+          // Faster passes pay more: 50 at 60 km/h, 130 at 140, and double against the traffic
+          const points = Math.max(50, Math.round((p.v * 3.6 - 10) / 10) * 10);
+          this.award(points * (t.dir < 0 ? 2 : 1), t.dir < 0 ? 'WRONG-WAY PASS' : 'CLOSE PASS', p.x, p.d + 6);
+          this.emit('near', { side: Math.sign(dx) });
+        }
+      }
+    }
+    this.traffic = this.traffic.filter((t) => t.d - p.d > -45 && t.d - p.d < 330 && Math.abs(t.x) < 95 && t.wrecked < 2.5);
+  }
+
+  addCop(kind) {
+    const p = this.p;
+    const side = this.rnd() < 0.5 ? -1 : 1;
+    this.cops.push({
+      id: this.nextId++, kind, ...COPS[kind], x: clamp(p.x + side * 3, -7, 7), vx: 0, d: p.d + (kind === 'mob' ? 85 : -38), v: p.v + (kind === 'mob' ? -8 : 6), side,
+      state: kind === 'buggy' ? 'lead' : kind === 'mob' ? 'throw' : 'chase', t: this.range(0.3, 1.2), mines: kind === 'mob' ? 7 : 3, dodge: new Map(),
+    });
+  }
+
+  killCop(c, label) {
+    if (c.dead) return;
+    c.dead = true;
+    this.stats.takedowns++;
+    this.addCombo(2);
+    this.p.nitro = Math.min(1, this.p.nitro + 0.15);
+    this.emit('boom', { x: c.x, d: c.d, size: c.kind === 'moto' ? 0.7 : 1.1, v: c.v, kind: c.kind });
+    this.award(c.points, label, c.x, c.d);
+    // The people on the roof go flying
+    if (c.kind === 'mob') for (let i = 0; i < 3; i++) { this.addPed(c.x + (i - 1) * 0.5, c.d, 0, 0); const q = this.peds.at(-1); Object.assign(q, { dead: true, age: 0, y: 2, vx: (this.rnd() - 0.5) * 10, vd: c.v * 0.9 + 3, vy: 7 + this.rnd() * 6, spin: 9 }); }
+  }
+
+  stepCops(dt) {
+    const p = this.p;
+    for (const c of this.cops) {
+      const rel = c.d - p.d;
+      let relT = c.kind === 'moto' ? 0.4 : 0;
+      let xT = p.x + c.side * (c.hw + 2.7);
+      let grip = 5;
+      if (Math.abs(xT) > ROAD_HALF - 0.3) { c.side *= -1; xT = p.x + c.side * (c.hw + 2.7); }
+
+      if (c.state === 'chase') {
+        if (Math.abs(rel) < 2.4 && (c.t -= dt) <= 0) { c.state = 'windup'; c.t = 0.6; this.emit('windup', { kind: c.kind }); }
+      } else if (c.state === 'windup') {
+        if ((c.t -= dt) <= 0) { c.state = 'ram'; c.t = 0.75; c.ramDir = Math.sign(p.x - c.x) || 1; }
+      } else if (c.state === 'ram') {
+        xT = c.x + c.ramDir * 4;
+        if ((c.t -= dt) <= 0) this.retreat(c);
+      } else if (c.state === 'retreat') {
+        relT = -13;
+        if ((c.t -= dt) <= 0) { c.state = 'chase'; c.t = this.range(0.3, 1.1); c.side = this.rnd() < 0.5 ? -1 : 1; }
+      } else if (c.state === 'lead') {
+        relT = 21;
+        // Overtake on the side, then cut in front.
+        xT = rel > 5 ? p.x : clamp(p.x + c.side * 3.4, -7, 7);
+        grip = 2.4;
+        if (rel > 14 && (c.t -= dt) <= 0) {
+          this.mines.push({ id: this.nextId++, x: c.x, d: c.d - 2.5, r: 0.9 });
+          this.emit('mine');
+          c.t = 1.5;
+          if (--c.mines <= 0) this.retreat(c);
+        }
+      } else if (c.state === 'throw') {
+        relT = 16;
+        xT = rel > 6 ? clamp(p.x + c.side * 3.4, -6.5, 6.5) : clamp(p.x + c.side * 3.8, -7, 7);
+        grip = 2.6;
+        if (rel > 8 && rel < 34 && (c.t -= dt) <= 0) {
+          const T = 1.2;
+          this.strikes.push({ id: this.nextId++, kind: 'molotov', from: { x: c.x, d: c.d }, x: clamp(p.x + p.vx * 0.3, -7.5, 7.5), d: p.d + p.v * T, t: T, T, r: 1.8, locked: true });
+          this.emit('molotov');
+          c.t = this.range(1.3, 2.1);
+          if (--c.mines <= 0) c.state = 'leave';
+        }
+      } else if (c.state === 'leave') relT = -120;
+
+      // Steer round traffic, if this officer notices it in time.
+      if (c.state !== 'ram') {
+        let near = 1.2 * c.v;
+        for (const t of [...this.traffic, ...this.tanks]) {
+          const ahead = t.d - c.d;
+          if (t.wrecked || t.cross || ahead < -t.hl || ahead > near) continue;
+          if (Math.abs(t.x - c.x) > t.hw + c.hw + 0.5 && Math.abs(t.x - xT) > t.hw + c.hw + 0.3) continue;
+          if (!c.dodge.has(t.id)) c.dodge.set(t.id, this.rnd() < c.skill);
+          if (!c.dodge.get(t.id)) continue;
+          near = ahead;
+          const s = c.x >= t.x ? 1 : -1;
+          xT = t.x + s * (t.hw + c.hw + 0.7);
+          grip = 8;
+        }
+      }
+
+      const vT = Math.max(9, p.v + clamp((relT - rel) * 1.7, -12, c.adv));
+      c.v += clamp(vT - c.v, -30 * dt, 26 * dt);
+      const vxMax = c.state === 'ram' ? 11 : 8.5;
+      const vxT = clamp((xT - c.x) * grip, -vxMax, vxMax);
+      c.vx += (vxT - c.vx) * Math.min(1, dt * 10);
+      c.x = clamp(c.x + c.vx * dt, -ROAD_HALF - 0.4, ROAD_HALF + 0.4);
+      c.d += c.v * dt;
+
+      // Contact with the rider
+      const dx = c.x - p.x;
+      const ox = c.hw + BIKE.hw - Math.abs(dx);
+      if (ox > 0 && p.y < 1 && Math.abs(c.d - p.d) < c.hl + BIKE.hl) {
+        const dir = Math.sign(dx) || 1;
+        const shoving = p.vx * dir > 3.5;
+        if (c.kind === 'moto' && (p.boosting || (shoving && c.state !== 'ram'))) {
+          this.killCop(c, 'TAKEDOWN');
+        } else if (c.state === 'ram') {
+          if (this.hit(c.dmg, c.kind, 0.9)) this.emit('rammed', { side: dir });
+          p.vx = -dir * 11;
+          p.v *= 0.9;
+          this.retreat(c);
+        } else {
+          p.x -= dir * ox * 0.5;
+          c.x += dir * ox * 0.5;
+        }
+      }
+
+      // Crashing into everything else. Officers far behind are off screen, so they are spared.
+      if (c.d - p.d > -14) {
+        for (const t of this.traffic) {
+          if (t.wrecked || Math.abs(t.x - c.x) > t.hw + c.hw - 0.12 || Math.abs(t.d - c.d) > t.hl + c.hl - 0.2) continue;
+          this.wreckTraffic(t, Math.sign(t.x - c.x || 1) * 5);
+          if (c.kind === 'mob') continue; // they do not care
+          this.killCop(c, 'CRASHED OUT');
+          break;
+        }
+        for (const t of this.tanks) if (!t.dead && Math.abs(t.x - c.x) < t.hw + c.hw - 0.1 && Math.abs(t.d - c.d) < t.hl + c.hl) this.killCop(c, 'HIT THE TANK');
+      }
+    }
+    for (let i = 0; i < this.cops.length; i++) for (let j = i + 1; j < this.cops.length; j++) {
+      const a = this.cops[i], b = this.cops[j];
+      const o = a.hw + b.hw + 0.2 - Math.abs(a.x - b.x);
+      if (o > 0 && Math.abs(a.d - b.d) < a.hl + b.hl) {
+        const s = a.x < b.x ? -1 : 1;
+        a.x += s * o * 0.5; b.x -= s * o * 0.5;
+      }
+    }
+    this.cops = this.cops.filter((c) => !c.dead && c.d - p.d > -80);
+  }
+
+  retreat(c) { c.state = 'retreat'; c.t = this.range(1.4, 3); }
+
+  addTank() {
+    const d = this.p.d + 240;
+    if (Math.abs(d - this.lightAt) < 14) return;
+    const x = this.pick([-4, 4, 0, 5]);
+    this.tanks.push({ id: this.nextId++, x, d, v: -4, hw: 1.75, hl: 3.4, fireT: 0.8, aim: 0 });
+    this.emit('tank');
+  }
+
+  stepTanks(dt) {
+    const p = this.p;
+    for (const k of this.tanks) {
+      k.d += k.v * dt;
+      const rel = k.d - p.d;
+      if (!(k.y > 0) && rel > 50 && rel < 215 && (k.fireT -= dt) <= 0) {
+        k.fireT = 2;
+        const T = 1.35;
+        this.strikes.push({ id: this.nextId++, kind: 'shell', from: { x: k.x, d: k.d }, x: p.x + p.vx * 0.25, d: p.d + p.v * T, t: T, T, r: 2.9, locked: true });
+        this.emit('fire', { x: k.x, d: k.d });
+      }
+      for (const t of this.traffic) if (!t.wrecked && Math.abs(t.x - k.x) < t.hw + k.hw - 0.15 && Math.abs(t.d - k.d) < t.hl + k.hl) this.wreckTraffic(t, Math.sign(t.x - k.x || 1) * 7);
+      if (k.y > 0) { // falling from the chopper
+        k.vy -= 14 * dt; k.y += k.vy * dt;
+        if (k.y <= 0) { k.y = 0; k.v = -4; this.emit('boom', { x: k.x, d: k.d, size: 0.8, v: 0, kind: 'landing' }); }
+        continue;
+      }
+      if (p.y < 2.4 && Math.abs(k.x - p.x) < k.hw + BIKE.hw && Math.abs(rel) < k.hl + BIKE.hl && this.hit(45, 'tank', 1.8)) p.v *= 0.35;
+      if (!k.passed && rel < 0) {
+        k.passed = true;
+        if (p.inv <= 0) { this.addCombo(2); this.award(400, 'PASSED A TANK', p.x, p.d); }
+      }
+    }
+    this.tanks = this.tanks.filter((k) => !k.dead && k.d - p.d > -40);
+  }
+
+  stepChopper(dt) {
+    const c = this.chopper, p = this.p;
+    if (!c) return;
+    if (c.fall) {
+      c.fall += dt;
+      c.y -= (3 + c.fall * 16) * dt;
+      c.d += p.v * dt * 0.8;
+      if (c.y < 1) { this.chopper = null; this.chopperT = 22; this.emit('boom', { x: c.x, d: c.d, size: 2, v: 0, kind: 'chopper' }); this.fuse(c.x, c.d, 6, 6); }
+      return;
+    }
+    const sway = Math.sin(this.time * 0.5) * 7;
+    c.x += (p.x * 0.4 + sway - c.x) * Math.min(1, dt * 1.2);
+    const ahead = this.carry(dt);
+    c.d += (p.d + ahead - c.d) * Math.min(1, dt * 1.5) + p.v * dt * 0.97;
+    c.y = 14 + Math.sin(this.time * 1.3) * 0.8;
+    c.aimX += (p.x - c.aimX) * Math.min(1, dt * 2.2);
+    if (!c.cargo && (c.fireT -= dt) <= 0) {
+      c.fireT = this.stage === 3 ? this.range(4, 5.5) : this.range(8, 11);
+      if (this.stage > 3 && this.rnd() < 0.55) { // bazookas under the chopper: three in a row, to the left, on you, to the right
+        for (let i = 0; i < 3; i++) { const T = 1.35 + i * 0.28; this.strikes.push({ id: this.nextId++, kind: 'shell', from: { x: c.x, d: c.d, y: c.y - 1 }, x: clamp(p.x + (i - 1) * 3.4, -7.4, 7.4), d: p.d + p.v * T, t: T, T, r: 2.3, locked: true }); }
+        this.emit('salvo');
+        return;
+      }
+      const drift = this.pick([-0.45, 0, 0.45]);
+      for (let i = 0; i < 9; i++) {
+        const T = 0.95 + i * 0.11;
+        this.strikes.push({ id: this.nextId++, kind: 'bullet', x: p.x + drift * (i - 2), d: p.d + p.v * T, t: T, T, r: 0.95, locked: true });
+      }
+      this.emit('strafe');
+    }
+  }
+
+  stepStrikes(dt) {
+    const p = this.p;
+    for (const s of this.strikes) {
+      s.t -= dt;
+      if (s.kind === 'missile' && !s.locked) {
+        s.x += (p.x - s.x) * Math.min(1, dt * 5);
+        s.d = p.d + p.v * Math.max(0, s.t);
+        if (s.t < 0.65) { s.locked = true; this.emit('lock'); }
+      }
+      if (s.t > 0) continue;
+      const inside = (o, extra) => Math.hypot(o.x - s.x, Math.max(0, Math.abs(o.d - s.d) - (o.hl || 0) * 0.6)) < s.r + extra;
+      if (s.kind === 'bullet') {
+        this.emit('bullet', { x: s.x, d: s.d });
+        if (p.y < 2 && inside(p, 0.25)) this.hit(14, 'chopper', 0.9);
+        continue;
+      }
+      if (s.kind === 'molotov') {
+        this.fires.push({ id: this.nextId++, x: s.x, d: s.d, r: 1.8, t: 4 });
+        this.emit('burst', { x: s.x, d: s.d });
+        if (p.y < 1.5 && inside(p, 0.1)) this.hit(12, 'molotov', 1);
+        continue;
+      }
+      this.emit('boom', { x: s.x, d: s.d, size: 1.6, v: 0, kind: s.kind });
+      this.toss(s.x, s.d, s.r + 1);
+      if (p.y < 2.5 && inside(p, 0.2)) { if (this.hit(s.kind === 'missile' ? 40 : 32, s.kind, 1.6)) p.v *= 0.6; }
+      for (const c of this.cops) if (inside(c, 0.6)) this.killCop(c, 'FRIENDLY FIRE');
+      for (const t of this.traffic) if (!t.wrecked && inside(t, 0.4)) this.wreckTraffic(t, Math.sign(t.x - s.x || 1) * 8);
+      if (s.kind === 'missile') for (const k of this.tanks) if (!k.dead && inside(k, 0.8)) this.killTank(k);
+    }
+    this.strikes = this.strikes.filter((s) => s.t > 0);
+    for (const m of this.mines) {
+      const blow = () => { m.dead = true; this.emit('boom', { x: m.x, d: m.d, size: 0.9, v: 0, kind: 'mine' }); };
+      if (p.y < 0.9 && Math.abs(m.d - p.d) < m.r + 0.6 && Math.abs(m.x - p.x) < m.r + 0.2) { blow(); if (this.hit(24, 'mine', 1.4)) p.v *= 0.65; }
+      for (const c of this.cops) if (!m.dead && c.kind !== 'buggy' && Math.abs(m.d - c.d) < c.hl + 0.4 && Math.abs(m.x - c.x) < c.hw + 0.5) { blow(); this.killCop(c, 'HIT A MINE'); }
+      if (m.d < p.d - 20) m.dead = true;
+    }
+    this.mines = this.mines.filter((m) => !m.dead);
+  }
+
+  stepPickups() {
+    const p = this.p;
+    for (const k of this.pickups) {
+      if (Math.abs(k.d - p.d) < 1.6 && Math.abs(k.x - p.x) < (k.item ? 1.8 : 1.25)) {
+        k.dead = true;
+        if (k.item) {
+          this.take(k.item);
+          this.award(100, DROP_TEXT[k.item], p.x, p.d + 5);
+          this.emit('arm', { item: k.item });
+        } else if (k.kind === 'kamote') {
+          this.stats.kamote++;
+          p.nitro = Math.min(1, p.nitro + 0.05);
+          this.score += 50 * this.mult;
+          this.emit('kamote', { x: k.x, d: k.d });
+        } else {
+          p.armor = Math.min(100, p.armor + 35);
+          this.emit('repair');
+        }
+      } else if (k.d < p.d - 12) k.dead = true;
+    }
+    this.pickups = this.pickups.filter((k) => !k.dead);
+  }
+
+  stepBust(dt) {
+    const p = this.p;
+    const close = this.cops.some((c) => c.kind !== 'mob' && Math.abs(c.d - p.d) < 12);
+    p.bust = clamp(p.bust + (close && p.v < 15 ? dt / 2.4 : -dt / 1.5), 0, 1);
+    if (p.bust >= 1) { this.over = 'busted'; this.emit('over', { why: 'busted' }); }
+  }
+}

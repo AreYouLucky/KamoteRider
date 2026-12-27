@@ -1,0 +1,6 @@
+<!doctype html><body style="margin:0;background:#f0f"><script type="module">
+import * as R from '/src/real.js';
+const q = new URLSearchParams(location.search), m = q.get('b') ? R.bikeMaterial(q.get('b'), '#fff') : R.cloth(q.get('who') || 'rider');
+for (const t of [m.map, m.roughnessMap]) { const c = document.createElement('canvas'); c.width = t.image.width; c.height = t.image.height; c.getContext('2d').drawImage(t.image, 0, 0); c.style = 'width:1000px;display:block'; document.body.append(c); }
+document.title = 'ready';
+</script>

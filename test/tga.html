@@ -1,0 +1,6 @@
+<!doctype html><body style="margin:0;background:#444;display:flex;gap:4px"><script type="module">
+import { TGALoader } from 'three/examples/jsm/loaders/TGALoader.js';
+const q=new URLSearchParams(location.search),w=+q.get('w')||620;
+for(const f of q.get('f').split(',')){const t=new TGALoader().parse(await (await fetch(f)).arrayBuffer()),c=document.createElement('canvas');c.width=t.width;c.height=t.height;c.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(t.data.buffer,t.data.byteOffset,t.width*t.height*4),t.width),0,0);c.style=`width:${w}px;height:${w}px;background:#f0f`;document.body.append(c);console.log(f,t.width,t.height,t.flipY)}
+document.title='ready';
+</script>

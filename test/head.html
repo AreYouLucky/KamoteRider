@@ -1,0 +1,7 @@
+<!doctype html><body style="margin:0"><canvas id="c"></canvas><script type="module">
+import * as THREE from 'three'; import * as R from '/src/real.js'; import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+const r = new THREE.WebGLRenderer({ canvas: document.getElementById('c'), antialias: true, preserveDrawingBuffer: true }); r.setSize(1200, 500); r.setScissorTest(true); const env = new THREE.PMREMGenerator(r).fromScene(new RoomEnvironment(), 0.04).texture;
+const s = new THREE.Scene(); s.environment = env; s.background = new THREE.Color('#99a'); s.fog = new THREE.FogExp2('#99a', 0);
+const a = new THREE.Mesh(R.bodyShape('rider', 'body'), R.cloth('rider')), b = new THREE.Mesh(R.bodyShape('rider', 'hair'), R.cloth('rider', '#fff', '#fff', false, true)); s.add(a, b);
+[[1, 1], [1, 0], [0, 1]].forEach(([x, y], i) => { a.visible = x; b.visible = y; const c = new THREE.PerspectiveCamera(20, .8, .05, 9); c.position.set(-.9, 1, 1.1); c.lookAt(0, .68, 0); r.setViewport(i * 400, 0, 400, 500); r.setScissor(i * 400, 0, 400, 500); r.render(s, c); }); document.title = 'ready';
+</script>

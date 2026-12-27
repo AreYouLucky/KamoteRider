@@ -1,0 +1,36 @@
+Start-end seconds of each spoken line, from ElevenLabs word timings (approximate).
+rider-pepe.mp3
+0.20-1.68 Bahala na si Batman!
+3.48-4.81 Late na ako sa trabaho!
+5.78-7.98 Pula ba 'yon? Akala ko mangga!
+8.44-10.18 Hindi ko nakita, promise!
+11.11-12.43 Muntik na 'yon!
+13.52-14.43 Makikiraan po!
+15.64-16.91 Sipa ka diyan!
+17.46-18.43 Tsinelas attack!
+19.47-20.68 Lumilipad ako, Ma!
+21.65-23.53 Pahiram lang, boss!
+24.18-26.61 Test drive lang, promise!
+27.39-28.13 Aray ko po!
+29.16-30.37 Ay, napalakas!
+31.38-33.30 Hala, ang laki naman niyan!
+34.18-35.02 Tumba! Sino pa?
+36.56-37.99 Nay, sorry po...
+38.12-39.60 Hindi ko po kasalanan!
+police-documentary.mp3
+0.29-3.04 Hoy! Itabi mo 'yan!
+5.17-7.92 Lisensya at rehistro!
+10.35-14.80 Tigil! Isa kang kamote!
+17.16-19.28 Huli ka ngayon!
+21.64-23.84 Nasaan ang helmet mo?!
+26.06-29.52 Tumawag kayo ng backup!
+31.28-33.36 Boss, lisensya nga.
+35.66-38.80 Akin ang kalsadang ito!
+tita-loleng.mp3
+0.21-2.80 Aray! Ang likod ko!
+4.27-6.40 Dahan-dahan ka, anak!
+6.77-8.72 Isusumbong kita sa nanay mo!
+10.45-11.44 Kamote ka talaga!
+13.07-14.01 Kumain ka na ba?
+15.44-16.73 Kaya ka walang girlfriend!
+17.92-19.28 Ay, susmaryosep!

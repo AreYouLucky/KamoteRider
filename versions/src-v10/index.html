@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#2a1330">
+<title>KamoteRider</title>
+<meta name="claude:search" content="KamoteRider, a 3D motorcycle chase game played in the browser. Steer a rider through city traffic after running a red light, dodge motorcycle cops, patrol cars, a chopper, tanks, buggies, missiles and giant bosses, steal a tricycle, jeepney, carabao or tank, do daily missions, save a slow-motion video of your crash, and chase a high score. Seen from behind the rider or over the handlebars, through Philippine city streets and open palm-lined highway. An endless runner or arcade police chase game.">
+</head>
+<body>
+<canvas id="game" aria-label="KamoteRider, a motorcycle chase game"></canvas>
+<div id="flash"></div>
+<div id="white"></div>
+
+<div id="hud" hidden>
+  <div id="scorebox">
+    <div id="score">0</div>
+    <div id="multrow"><b id="mult">x1</b><i class="bar"><i id="combo"></i></i></div>
+    <div id="stars" role="img" aria-label="Wanted level"><i>&#9733;</i><i>&#9733;</i><i>&#9733;</i><i>&#9733;</i><i>&#9733;</i></div>
+    <div id="lane"></div>
+  </div>
+  <ol id="waves" aria-label="Police waves">
+    <li><svg viewBox="0 0 32 20"><circle cx="6" cy="14" r="4.5"/><circle cx="26" cy="14" r="4.5"/><path d="M6 14l6-7h8l6 7M10 14h10M20 7l-2-4h4"/></svg></li>
+    <li><svg viewBox="0 0 32 20"><path d="M2 14V10l5-1 4-5h10l4 5 5 1v4z"/><circle cx="8" cy="15" r="3"/><circle cx="24" cy="15" r="3"/><path d="M14 4V1h4v3"/></svg></li>
+    <li><svg viewBox="0 0 32 20"><path d="M2 2h22M13 2v4M6 11a7 5 0 0 1 14-2l9-2v4l-9 1a7 4 0 0 1-14-1zM7 18h13M10 15v3M17 15v3"/></svg></li>
+    <li><svg viewBox="0 0 32 20"><path d="M4 12h22l3 3-3 4H6l-3-4zM9 12V7h10v5M19 8h11"/></svg></li>
+    <li><svg viewBox="0 0 32 20"><circle cx="7" cy="14" r="5"/><circle cx="25" cy="14" r="5"/><path d="M12 13h8M9 9l3-7h8l3 7M7 9h18"/></svg></li>
+    <li><svg viewBox="0 0 32 20"><path d="M3 10l5-4h15l7 4-7 4H8zM8 6L4 1M8 14l-4 5"/></svg></li>
+  </ol>
+  <div id="boss" hidden><span id="bossname"></span><i class="bar"><i id="bosshp"></i></i></div>
+  <div id="steal" hidden><kbd>R</kbd><span id="stealname"></span></div>
+  <button id="pause" aria-label="Pause">II</button>
+  <button id="cam" aria-label="Switch view"><svg viewBox="0 0 32 24"><path d="M2 12s5-8 14-8 14 8 14 8-5 8-14 8S2 12 2 12z"/><circle cx="16" cy="12" r="4"/></svg></button>
+  <div id="left">Police</div><div id="right">Police</div>
+  <div id="tail" hidden><svg viewBox="0 0 34 18" aria-hidden="true"><path d="M2 13V9l5-1 4-5h11l4 5 6 1v4h-3a3 3 0 0 1-6 0H11a3 3 0 0 1-6 0Z"/></svg><b id="tailm"></b></div>
+  <div id="behind"><i></i><i></i><i></i><i></i><i></i></div>
+  <div id="gauges">
+    <div id="speedo"><span id="speed">0</span><small>km/h</small></div>
+    <label id="stolen" hidden>Time<i class="bar"><i id="ridetime"></i></i></label>
+    <label><span id="ridename">Bike</span><i class="bar"><i id="armor"></i></i></label>
+    <label>Nitro<i class="bar"><i id="nitro"></i></i></label>
+  </div>
+  <div id="bust" hidden>Speed up! They are arresting you<i class="bar"><i id="bustbar"></i></i></div>
+  <div id="arsenal">
+    <div><kbd>F</kbd><span id="gun">Pistol</span><b id="ammo"></b></div>
+    <div><kbd>E</kbd><span>Kick</span></div>
+    <div data-n="grenade"><kbd>G</kbd><span>Grenade</span><b></b></div>
+    <div data-n="freeze"><kbd>T</kbd><span>Freeze</span><b></b></div>
+    <div data-n="nuke"><kbd>N</kbd><span>Nuke</span><b></b></div>
+  </div>
+  <div id="icebar"><i id="ice"></i></div>
+  <div id="pads">
+    <div id="steer" aria-label="Steer"><i>&#9664;</i><b></b><i>&#9654;</i></div>
+    <button data-act="freeze" data-n="freeze"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v20M3.3 7l17.4 10M20.7 7L3.3 17M9.5 3.5L12 6l2.5-2.500M9.5 20.500L12 18l2.5 2.5"/></svg><span>Freeze</span><b></b></button><button data-act="nuke" data-n="nuke"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="2"/><path d="M9 6.800L6.5 2.500a11 11 0 0 1 11 0L15 6.800M6 12H1a11 11 0 0 0 5.5 9.500L9 17.200M18 12h5a11 11 0 0 1-5.5 9.500L15 17.2"/></svg><span>Nuke</span><b></b></button>
+    <button data-act="nitro"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="f" d="M14 1L4 14h7l-1 9L20 10h-7z"/></svg><span>Nitro</span></button><button data-act="fire"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7.5"/><path d="M12 1v7M12 16v7M1 12h7M16 12h7"/></svg><span>Fire</span></button><button data-act="kick"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="f" d="M6 2h7v9l8 4.500c1.5 1 1.5 4.5 0 4.500H6z"/></svg><span>Kick</span></button>
+    <button data-act="grenade" data-n="grenade"><svg viewBox="0 0 24 24" aria-hidden="true"><circle class="f" cx="10.5" cy="14.5" r="7.5"/><path d="M15.5 8.500L18 6c1-1.5 3-1 4 0"/></svg><span>Bomb</span><b></b></button><button data-act="up"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="17.5" r="4.5"/><circle cx="18.5" cy="9" r="4"/><path d="M6 17.500L12 10l4-6M12 10l6.5-1"/></svg><span>Wheelie</span></button><button data-act="down"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M8 7v10M16 7v10"/></svg><span>Brake</span></button>
+    <button data-act="steal" id="stealpad" hidden>Steal</button>
+  </div>
+</div>
+<div id="notes" aria-hidden="true"></div>
+<div id="bubble" aria-hidden="true"></div>
+<div id="banner" role="status"></div>
+
+<main id="menu" data-screen="home">
+  <section id="home">
+    <h1><span>Kamote</span><span>Rider</span></h1>
+    <div class="acts">
+      <p class="purse"><span>Best <b data-best>0</b></span><span class="coin"><b data-coins>0</b></span></p>
+      <button class="main" data-do="ride">Ride</button>
+      <div class="pair"><button data-go="garage">Garage<i class="dot" hidden></i></button><button data-go="jobs">Missions <b data-jobs></b></button></div>
+      <div class="pair"><button class="quiet" data-go="how">How to play</button><button class="quiet" data-go="settings">Settings</button></div>
+    </div>
+  </section>
+  <section id="garage" class="panel">
+    <header><button data-go="back" aria-label="Back">&#9664;</button><h2>Garage</h2><span class="coin"><b data-coins>0</b></span></header>
+    <div class="scroll"><div id="rides" role="group" aria-label="What you ride"></div><div id="paints" role="group" aria-label="Paint"></div><ul id="parts"></ul></div>
+    <button class="main" data-do="ride">Ride</button>
+  </section>
+  <section id="jobs" class="panel">
+    <header><button data-go="back" aria-label="Back">&#9664;</button><h2>Missions</h2><span class="coin"><b data-coins>0</b></span></header>
+    <div class="scroll"><p>Three new ones every day. Finish all three for 150 extra coins.</p><ul class="jobs"></ul></div>
+    <button class="main" data-do="ride">Ride</button>
+  </section>
+  <section id="how" class="panel">
+    <header><button data-go="back" aria-label="Back">&#9664;</button><h2>How to play</h2></header>
+    <div class="scroll">
+      <p>Run the red light, then stay ahead of the police and wreck whatever follows you.</p>
+      <dl class="keys"><dt><b>A</b><b>D</b> or <b>&larr;</b><b>&rarr;</b></dt><dd>Steer</dd><dt><b>Space</b></dt><dd>Nitro</dd><dt><b>W</b></dt><dd>Wheelie, backflip in the air</dd><dt><b>S</b></dt><dd>Brake</dd><dt><b>F</b> or click</dt><dd>Shoot</dd><dt><b>E</b></dt><dd>Kick</dd><dt><b>R</b></dt><dd>Steal a ride next to you</dd><dt><b>G</b></dt><dd>Grenade</dd><dt><b>T</b></dt><dd>Freeze time</dd><dt><b>N</b></dt><dd>Nuke</dd><dt><b>C</b> <b>P</b></dt><dd>View, pause</dd></dl>
+      <dl class="thumbs"><dt>Left thumb</dt><dd>Slide left or right to steer. A small slide turns gently.</dd><dt>Right thumb</dt><dd>Nitro in the corner, everything else around it</dd><dt>Your gun</dt><dd>Fires at police by itself</dd><dt>Fire</dt><dd>Shoots anything else</dd></dl>
+      <dl><dt>Glowing rings</dt><dd>Weapons</dd><dt>Ramps</dt><dd>Hold Wheelie in the air to flip, let go to land</dd><dt>Pink kamote</dt><dd>2 coins each</dd><dt>Steal</dt><dd>Get close to a tricycle, jeepney, carabao or tank</dd><dt>Stars</dt><dd>Each one adds 20% to your points</dd><dt>Wrong side</dt><dd>Double score</dd><dt>Slow with police beside you</dt><dd>Busted</dd></dl>
+    </div>
+  </section>
+  <section id="settings" class="panel">
+    <header><button data-go="back" aria-label="Back">&#9664;</button><h2>Settings</h2></header>
+    <div class="scroll"><button id="mute" class="set" aria-pressed="false">Sound<b>On</b></button><button id="buzz" class="set" aria-pressed="true">Vibration<b>On</b></button><button id="talk" class="set" aria-pressed="true">Voices<b>On</b></button><button id="eyes" class="set">View<b>Behind</b></button><button id="gfx" class="set">Graphics<b>Auto</b></button></div>
+  </section>
+  <section id="paused" class="panel mid">
+    <h2>Paused</h2><p>The police are waiting for you.</p><ul class="jobs"></ul>
+    <button class="main" data-do="resume">Keep riding</button>
+    <div class="pair"><button data-go="settings">Settings</button><button data-do="quit">End ride</button></div>
+  </section>
+  <section id="result" class="panel mid">
+    <h2 id="title"></h2><p id="text"></p>
+    <div id="final"><div><small>Score</small><b id="fscore">0</b></div><div><small>Coins</small><b id="fcoins" class="coin">0</b></div></div>
+    <dl id="rows"></dl>
+    <ul class="jobs"></ul>
+    <button class="main" data-do="ride">Ride again</button>
+    <div class="pair"><button id="again" data-do="replay">Crash replay</button><button data-go="garage">Garage<i class="dot" hidden></i></button><button data-do="home">Menu</button></div>
+  </section>
+  <section id="replay">
+    <canvas id="film" width="540" height="960" aria-label="Crash replay"></canvas>
+    <div class="side"><p id="saved" role="status"></p><button class="main" data-do="save" id="save">Save video</button><div class="pair"><button data-do="replay">Play again</button><button data-do="unplay">Close</button></div></div>
+  </section>
+</main>
+<script type="module" src="/src/main.js"></script>
+</body>
+</html>

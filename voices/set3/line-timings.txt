@@ -1,0 +1,41 @@
+Start-end seconds of each spoken line, from ElevenLabs word timings (approximate).
+rider-2.mp3
+0.62-1.20 Arrrgh!
+3.47-5.60 Ughhh!
+7.27-7.68 Oof!
+8.94-10.65 Aaaaahhh!
+10.94-12.50 Aray!
+13.69-14.03 Hyaah!
+15.45-15.71 Hngh!
+16.79-17.64 Woohoo!
+20.21-20.84 Tabi!
+21.14-21.88 Tabi, tabi!
+22.27-23.00 Takbo na!
+24.67-25.88 Muntik na 'yon.
+26.42-27.56 Habol pa!
+28.20-29.48 Akin na 'to.
+29.77-30.36 Labas!
+31.30-31.73 Isa pa!
+32.91-34.77 Ang laki niyan...
+35.30-35.49 Tumba!
+36.61-38.22 Patay ako nito...
+police-2.mp3
+0.34-1.96 Tigil!
+4.12-6.16 Itabi mo 'yan!
+8.53-11.05 Huminto ka!
+12.72-15.95 Lahat ng unit, habulin siya!
+17.58-20.83 Kailangan ng backup, ngayon na!
+23.04-24.19 Harangan ang daan!
+26.33-28.29 May tama kami!
+30.05-31.91 Huli ka.
+34.14-37.29 Baba! Kamay sa ulo!
+39.58-42.90 Papunta na ang chopper.
+43.70-44.35 Aaagh!
+46.31-47.31 Ugh!
+tita-2.mp3
+0.46-4.72 Hello? Anak, nasaan ka na?
+6.83-9.28 Hello? Bakit nasa balita ka?!
+11.55-13.76 Hello? May mga pulis dito sa bahay!
+15.31-16.65 Hello? Naka-helmet ka ba?
+18.20-20.09 Hello? Umuwi ka na, gabi na.
+21.43-24.11 Hello? Ano na naman ang ginawa mo?!

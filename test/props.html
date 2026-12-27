@@ -1,0 +1,22 @@
+<!doctype html><body style="margin:0;background:#888"><canvas id="c"></canvas><script type="module">
+// Things from the road, each filling its own picture. ?n=swat,dozer&v=near,front&cols=4&far=1
+import * as THREE from 'three';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { Garage, setDetail } from '/src/models.js';
+import { twister } from '/src/props.js';
+const q = new URLSearchParams(location.search), names = q.get('n').split(','), views = (q.get('v') || 'near,front').split(','), cols = +q.get('cols') || 4, W = +q.get('w') || 400, H = +q.get('h') || 300, n = names.length * views.length;
+const r = new THREE.WebGLRenderer({ canvas: document.getElementById('c'), antialias: true, preserveDrawingBuffer: true }); r.setSize(W * cols, H * Math.ceil(n / cols)); r.setScissorTest(true); r.shadowMap.enabled = true; r.toneMapping = THREE.CustomToneMapping;
+const env = new THREE.PMREMGenerator(r).fromScene(new RoomEnvironment(), 0.04).texture, G = new Garage(new THREE.Scene()), DIR = { near: [.75, .45, 1], front: [-.6, .35, -1], side: [1, .15, 0], back: [0, .25, 1], top: [0, 1, .1] };
+let i = 0;
+for (const id of names) {
+  const s = new THREE.Scene(); s.environment = env; s.environmentIntensity = .9; s.background = new THREE.Color('#8d949e'); s.fog = new THREE.FogExp2('#8d949e', 0);
+  const sun = new THREE.DirectionalLight('#fff1dc', 3); sun.position.set(6, 10, 6); sun.castShadow = true; for (const k of ['left', 'bottom']) sun.shadow.camera[k] = -8; for (const k of ['right', 'top']) sun.shadow.camera[k] = 8; s.add(sun);
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(60, 60).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#5a5d63' })); floor.receiveShadow = true; s.add(floor);
+  let m; try { m = id === 'twister' ? twister() : G.take(id, +q.get('id') || 0); if (id !== 'twister') setDetail(m, !q.get('far')); } catch (e) { console.log(id, e.stack.slice(0, 200)); i += views.length; continue; }
+  s.add(m); let tris = 0; m.traverse((o) => { o.frustumCulled = false; if (o.isMesh && o.visible) tris += (o.geometry.index?.count || o.geometry.attributes.position.count) / 3; });
+  const box = new THREE.Box3().setFromObject(m), c = box.getCenter(new THREE.Vector3()), d = box.getSize(new THREE.Vector3()), R = d.length() / 2;
+  console.log(id, d.toArray().map((x) => x.toFixed(1)).join('x'), tris | 0);
+  for (const v of views) { const cam = new THREE.PerspectiveCamera(28, W / H, .05, 200); cam.position.copy(c).addScaledVector(new THREE.Vector3(...DIR[v]).normalize(), R * 4.1); cam.lookAt(c); const x = (i % cols) * W, y = H * (Math.ceil(n / cols) - 1 - Math.floor(i / cols)); i++; r.setViewport(x, y, W, H); r.setScissor(x, y, W, H); r.render(s, cam); }
+}
+document.title = 'ready';
+</script>

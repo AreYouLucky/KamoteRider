@@ -1,0 +1,146 @@
+// Modelling kit: shapes are merged to one mesh whose vertices carry colour, roughness and metalness,
+// so a whole vehicle with paint, chrome, glass and rubber is still a single draw call.
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { rimmed } from './look.js';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+
+const FINISH = {
+  paint: [0.24, 0.45], chrome: [0.14, 1], steel: [0.42, 0.85], glass: [0.06, 0.55], plastic: [0.5, 0.05],
+  rubber: [0.88, 0], cloth: [0.92, 0], leather: [0.6, 0], army: [0.8, 0.15], stone: [0.95, 0],
+};
+
+export const surface = new THREE.MeshStandardMaterial({ vertexColors: true, envMapIntensity: 1.1 });
+const bends = surface.onBeforeCompile;
+surface.onBeforeCompile = (s) => {
+  bends(s);
+  s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 finish; varying vec2 vFinish;')
+    .replace('#include <begin_vertex>', '#include <begin_vertex>\nvFinish = finish;');
+  s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vFinish;')
+    .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vFinish.x;')
+    .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vFinish.y;');
+};
+rimmed(surface);
+export const glow = new THREE.MeshBasicMaterial({ vertexColors: true });
+
+const X = new THREE.Vector3(), Y = new THREE.Vector3(0, 1, 0), Z1 = new THREE.Vector3(0, 0, 1);
+
+// A smooth skin over cross-sections: { z, w (half width), a (bottom), b (top), top (width at top, 0..1), e (squareness) }
+export function loft(sections, n = 28) {
+  const pos = [], idx = [];
+  for (const s of sections) {
+    const e = 2 / (s.e || 4), mid = (s.a + s.b) / 2, h = (s.b - s.a) / 2;
+    for (let i = 0; i < n; i++) {
+      const t = ((i + 0.5) / n) * Math.PI * 2, c = Math.cos(t), q = Math.sin(t);
+      const y = Math.sign(q) * Math.abs(q) ** e;
+      pos.push(Math.sign(c) * Math.abs(c) ** e * s.w * (1 + ((s.top ?? 1) - 1) * (y + 1) / 2), mid + y * h, s.z);
+    }
+  }
+  const flip = sections[1].z > sections[0].z;
+  for (let k = 0; k < sections.length - 1; k++) for (let i = 0; i < n; i++) {
+    const a = k * n + i, b = k * n + (i + 1) % n, c = a + n, d = b + n;
+    flip ? idx.push(a, b, c, b, d, c) : idx.push(a, c, b, b, c, d);
+  }
+  for (const [k, up] of [[0, flip], [sections.length - 1, !flip]]) {
+    const s = sections[k], base = pos.length / 3;
+    for (let i = 0; i < n; i++) pos.push(pos[(k * n + i) * 3], pos[(k * n + i) * 3 + 1], s.z);
+    pos.push(0, (s.a + s.b) / 2, s.z);
+    for (let i = 0; i < n; i++) { const a = base + i, b = base + (i + 1) % n; up ? idx.push(base + n, b, a) : idx.push(base + n, a, b); }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  return g;
+}
+
+export function sectionAt(list, z) {
+  let i = 0;
+  while (i < list.length - 2 && z > list[i + 1].z) i++;
+  const p = list[i], q = list[i + 1], f = (z - p.z) / (q.z - p.z), mix = (k, d) => (p[k] ?? d) + ((q[k] ?? d) - (p[k] ?? d)) * f;
+  return { z, w: mix('w'), a: mix('a'), b: mix('b'), top: mix('top', 1), e: mix('e', 4) };
+}
+
+export class Shape {
+  static low = false; // true while building the simple version of something
+  constructor() { this.solid = []; this.lit = []; this.lamps = []; this.now = FINISH.plastic; }
+  as(name) { this.now = FINISH[name]; return this; }
+  add(geo, color, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, gain = 0) {
+    const g = geo.index ? geo.toNonIndexed() : geo;
+    for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal') g.deleteAttribute(k);
+    g.morphAttributes = {};
+    g.applyMatrix4(new THREE.Matrix4().compose(X.set(x, y, z).clone(), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)), new THREE.Vector3(1, 1, 1)));
+    const c = new THREE.Color(color);
+    if (gain) c.multiplyScalar(gain);
+    const n = g.attributes.position.count, col = new Float32Array(n * 3), fin = new Float32Array(n * 2);
+    for (let i = 0; i < n; i++) { c.toArray(col, i * 3); fin.set(this.now, i * 2); }
+    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    g.setAttribute('finish', new THREE.BufferAttribute(fin, 2));
+    (gain ? this.lit : this.solid).push(g);
+    return this;
+  }
+  loft(sections, color, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) { return this.add(loft(sections, Shape.low ? 10 : 20), color, x, y, z, rx, ry, rz); }
+  // A strip hugging a lofted body: door gaps, pillars, trim
+  band(list, z, width, grow, color) {
+    if (Shape.low && width < 0.1) return this;
+    const p = [sectionAt(list, z - width / 2), sectionAt(list, z + width / 2)];
+    for (const s of p) { s.w += grow; s.a -= grow; s.b += grow; }
+    return this.loft(p, color);
+  }
+  box(w, h, d, color, x, y, z, rx, ry, rz) {
+    const least = Math.min(w, h, d);
+    return this.add(!Shape.low && least > 0.11 ? new RoundedBoxGeometry(w, h, d, 1, Math.min(0.06, least * 0.25)) : new THREE.BoxGeometry(w, h, d), color, x, y, z, rx, ry, rz);
+  }
+  plain(w, h, d, color, x, y, z, rx, ry, rz) { return this.add(new THREE.BoxGeometry(w, h, d, 1, 1, d > 14 ? Math.ceil(d / 5) : 1), color, x, y, z, rx, ry, rz); }
+  // Glowing box. halo > 0 also gives it a soft shine and a reflection on the wet road.
+  lamp(w, h, d, color, x, y, z, gain = 2, halo = 0) {
+    if (halo) this.lamps.push({ x, y, z, color: new THREE.Color(color), size: halo });
+    return this.add(new THREE.BoxGeometry(w, h, d), color, x, y, z, 0, 0, 0, gain);
+  }
+  rod(r, len, color, x, y, z, rx = 0, ry = 0, rz = 0, n = 10) { return this.add(new THREE.CylinderGeometry(r, r, len, Shape.low ? 6 : n), color, x, y, z, rx, ry, rz); }
+  ball(r, color, x, y, z, sx = 1, sy = 1, sz = 1) { const g = new THREE.SphereGeometry(r, Shape.low ? 8 : 20, Shape.low ? 6 : 14); g.scale(sx, sy, sz); g.computeVertexNormals(); return this.add(g, color, x, y, z); }
+  // A round limb between two points, thicker at the start
+  limb(a, b, r1, r2, color) {
+    const p = new THREE.Vector3(...a), q = new THREE.Vector3(...b), len = p.distanceTo(q);
+    const g = new THREE.CylinderGeometry(r2, r1, len, Shape.low ? 5 : r1 > 0.05 ? 10 : 7, 1, r1 <= 0.05);
+    g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(Y, q.clone().sub(p).normalize()));
+    this.add(g, color, (p.x + q.x) / 2, (p.y + q.y) / 2, (p.z + q.z) / 2);
+    if (Shape.low || r1 <= 0.05) return this; // thin rods do not need round ends
+    return this.add(new THREE.SphereGeometry(r1, 10, 6), color, ...a).add(new THREE.SphereGeometry(r2, 10, 6), color, ...b);
+  }
+  carWheel(r, w, x, z, rim = '#c4c8cf') {
+    const s = Math.sign(x) || 1, was = this.now;
+    if (Shape.low) { this.as('rubber').rod(r, w, '#101114', x, r, z, 0, 0, Math.PI / 2).as('steel').rod(r * 0.6, w * 1.05, rim, x, r, z, 0, 0, Math.PI / 2); this.now = was; return this; }
+    this.as('rubber').add(new THREE.TorusGeometry(r - w * 0.3, w * 0.42, 6, 20).rotateY(Math.PI / 2).scale(1.15, 1, 1), '#101114', x, r, z);
+    this.as('steel').rod(r * 0.68, w * 0.7, '#26282d', x, r, z, 0, 0, Math.PI / 2, 16);
+    this.as('chrome').add(new THREE.TorusGeometry(r * 0.64, 0.022, 4, 20).rotateY(Math.PI / 2), rim, x + s * w * 0.42, r, z);
+    for (let i = 0; i < 5; i++) { const a = i / 5 * Math.PI * 2; this.plain(0.04, r * 0.62, r * 0.2, rim, x + s * w * 0.4, r + Math.cos(a) * r * 0.33, z + Math.sin(a) * r * 0.33, a); }
+    this.rod(r * 0.16, 0.06, rim, x + s * w * 0.42, r, z, 0, 0, Math.PI / 2);
+    this.now = was;
+    return this;
+  }
+  carWheels(r, w, x, zs, rim) { for (const z of zs) { this.carWheel(r, w, x, z, rim); this.carWheel(r, w, -x, z, rim); } return this; }
+  arches(r, x, zs) { const was = this.now; this.as('rubber'); for (const z of zs) for (const s of [-1, 1]) this.rod(r, 0.2, '#08090b', s * x, r * 0.86, z, 0, 0, Math.PI / 2, 26); this.now = was; return this; }
+  bikeWheel(r, w, z) {
+    const was = this.now;
+    if (Shape.low) { this.as('rubber').rod(r, w, '#0e0f12', 0, r, z, 0, 0, Math.PI / 2); this.now = was; return this; }
+    this.as('rubber').add(new THREE.TorusGeometry(r - w * 0.5, w * 0.52, 8, 24).rotateY(Math.PI / 2), '#0e0f12', 0, r, z);
+    this.as('steel').add(new THREE.TorusGeometry(r - w * 1.05, 0.02, 5, 24).rotateY(Math.PI / 2).scale(3, 1, 1), '#23252a', 0, r, z);
+    for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2; this.plain(0.035, r * 0.62, 0.035, '#2c2f35', 0, r + Math.cos(a) * r * 0.36, z + Math.sin(a) * r * 0.36, a); }
+    this.as('chrome').rod(r * 0.45, 0.012, '#b9bdc4', 0.075, r, z, 0, 0, Math.PI / 2, 22).rod(0.035, 0.24, '#8a8e96', 0, r, z, 0, 0, Math.PI / 2);
+    this.now = was;
+    return this;
+  }
+  build(shadow = true) {
+    const group = new THREE.Group();
+    if (this.solid.length) {
+      const m = new THREE.Mesh(mergeGeometries(this.solid), surface);
+      m.castShadow = shadow;
+      m.receiveShadow = true;
+      group.add(m);
+    }
+    if (this.lit.length) group.add(new THREE.Mesh(mergeGeometries(this.lit), glow));
+    group.userData.lamps = this.lamps;
+    return group;
+  }
+}

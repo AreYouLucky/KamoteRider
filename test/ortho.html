@@ -1,0 +1,21 @@
+<!doctype html><body style="margin:0;background:#888"><canvas id="c"></canvas><script type="module">
+// Side, back and top of a downloaded bike with a measuring grid, front to the left (-z) as in the game
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+const q = new URLSearchParams(location.search), names = q.get('n').split(','), W = 640, H = 460;
+const r = new THREE.WebGLRenderer({ canvas: document.getElementById('c'), antialias: true, preserveDrawingBuffer: true }); r.setSize(W * 3, H * names.length); r.setScissorTest(true); r.toneMapping = THREE.ACESFilmicToneMapping;
+const env = new THREE.PMREMGenerator(r).fromScene(new RoomEnvironment(), 0.04).texture; let i = 0;
+for (const n of names) {
+  const g = await new GLTFLoader().loadAsync(`/assets-src/bikes/${n}.glb`), s = new THREE.Scene(); s.environment = env; s.background = new THREE.Color('#cfd2d8'); const o = g.scene; o.rotation.y = Math.PI; s.add(o); o.updateMatrixWorld(true);
+  const b = new THREE.Box3().setFromObject(o); o.position.y -= b.min.y;
+  const views = [[[9, .65, 0], 'side'], [[0, .65, 9], 'back'], [[0, 9, 0], 'top']];
+  views.forEach(([p, v], k) => {
+    const cam = new THREE.OrthographicCamera(-1, 1, .72, -.72, .1, 30); cam.position.set(...p); if (v === 'top') cam.up.set(1, 0, 0); cam.lookAt(0, v === 'top' ? 0 : .65, 0); if (v === 'side') { }
+    const L = new THREE.Group(), line = (a, b, c) => L.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(...a), new THREE.Vector3(...b)]), new THREE.LineBasicMaterial({ color: c })));
+    for (let t = -10; t <= 10; t++) { const m = t % 5 === 0 ? '#d00' : '#77a'; if (v === 'side') { line([2, -1, t / 10], [2, 2, t / 10], m); line([2, .7 + t / 10 - .7, -2], [2, t / 10, 2], m); line([2, 1 + t / 10, -2], [2, 1 + t / 10, 2], m); } if (v === 'back') { line([t / 10, -1, 2], [t / 10, 2, 2], m); line([-2, .5 + t / 10, 2], [2, .5 + t / 10, 2], m); } if (v === 'top') { line([t / 10, 2, -2], [t / 10, 2, 2], m); line([-2, 2, t / 10], [2, 2, t / 10], m); } }
+    s.add(L); const x = k * W, y = H * (names.length - 1 - i); r.setViewport(x, y, W, H); r.setScissor(x, y, W, H); r.render(s, cam); s.remove(L);
+  }); i++;
+}
+document.title = 'ready';
+</script>
