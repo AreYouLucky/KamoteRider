@@ -76,6 +76,10 @@ const ARMS = {
 const ZONES = {
   jungle: ['Coconut jungle', 'Fallen trees ahead. Jump or steer.'], desert: ['Desert', 'Deep sand slows you down.'], snow: ['Snow pass', 'Slippery. Turn early.'], canyon: ['Red canyon', 'Rocks fall on the red circles.'], mud: ['Muddy rice fields', 'Stay out of the deep mud.'],
   highway: ['Province road', 'Open road. Go fast.'], sea: ['Seaside', 'Sand, sun and sirens.'], mountain: ['Mountain road', 'Tight curves. Mind the rock.'], base: ['Secret military base', 'You should not be here. Take everything.'], city: ['Back in the city', 'Tight traffic. Squeeze through.'] };
+const TROUBLE = {
+  works: ['Road works', 'One lane is closed. There is a repair kit inside.'], roadblock: ['Roadblock', 'Find the open lane, or jump over it.'], gang: ['Rival gang', 'They want your road. Kick them off their bikes.'], riot: ['Street riot', 'Burning tyres. Take the open side.'],
+  twister: ['Ipo-ipo', 'A twister. Ride into it if you dare.'], swat: ['SWAT van', 'It drops spikes on the road. Steer around them.'], rage: ['Galit si Manong', 'You scratched his jeepney. Do not let him ram you.'] };
+const BOSS_TIP = { mecha: 'Stay out of the red circles. Shoot it.', bigtruck: 'Dodge the barrels. Shoot it.', bigjeep: 'Dodge the rolling tyres. Shoot it.', gunship: 'Slip through the gap in the bullets. Shoot it.', dozer: 'Mind the blade and the rocks. Shoot it.' };
 const icons = [...$('waves').children];
 function banner(title, text, kind = '') {
   const b = $('banner');
@@ -113,7 +117,7 @@ function begin() {
   $('notes').replaceChildren();
   $('banner').className = '';
   icons.forEach((i) => (i.className = ''));
-  document.body.classList.remove('frozen');
+  document.body.classList.remove('frozen', 'mad');
   document.activeElement?.blur();
   banner('Red light ahead', 'You are a kamote. Do not stop.');
   voice.say('start', sim.p);
@@ -291,7 +295,12 @@ function onEvent(e) {
     $('flash').className = 'on';
   } else if (e.type === 'arm') banner(ARMS[e.item][0], touch ? ARMS[e.item][2] : ARMS[e.item][1], 'gift');
   else if (e.type === 'zone') banner(...ZONES[e.zone], e.zone === 'base' ? 'alert' : '');
-  else if (e.type === 'boss') banner(e.name, e.kind === 'mecha' ? 'Stay out of the red circles. Shoot it.' : 'Dodge the barrels. Shoot it.', 'alert boss');
+  else if (e.type === 'boss') banner(e.name, BOSS_TIP[e.kind], 'alert boss');
+  else if (e.type === 'trouble') { if (TROUBLE[e.kind]) banner(...TROUBLE[e.kind], 'alert'); }
+  else if (e.type === 'mad') { document.body.classList.add('mad'); banner('Kamote mode', 'Nothing can hurt you. Smash everything.', 'gift'); }
+  else if (e.type === 'madover') document.body.classList.remove('mad');
+  else if (e.type === 'boxin') banner('They box you in', 'A police car cuts in front. Go around it.', 'alert');
+  else if (e.type === 'flat') banner('Flat tyre', 'Hold on, it is hard to steer for a moment.', 'alert');
   else if (e.type === 'bossdown') banner('Boss destroyed', 'It dropped the good stuff.', 'gift');
   else if (e.type === 'steal') banner(`Stolen: ${RIDES[e.kind].name}`, RIDES[e.kind].says, 'gift');
   else if (e.type === 'cargo') banner('Tank delivery', 'The chopper is bringing one. Shoot it down first.', 'alert');
@@ -301,7 +310,7 @@ function onEvent(e) {
   else if (e.type === 'freeze' || e.type === 'thaw') { document.body.classList.toggle('frozen', e.type === 'freeze'); $('banner').className = ''; }
   else if (e.type === 'nuke') { $('white').className = ''; void $('white').offsetWidth; $('white').className = 'on'; }
   else if (e.type === 'over') {
-    document.body.classList.remove('frozen');
+    document.body.classList.remove('frozen', 'mad');
     mode = 'end';
     endT = 1.9;
   }
@@ -315,6 +324,7 @@ function hud() {
   text('mult', `x${sim.mult}`);
   $('mult').classList.toggle('hot', sim.mult > 1);
   $('combo').style.transform = `scaleX(${sim.combo ? sim.comboT / 4.5 : 0})`;
+  $('rage').style.transform = `scaleX(${p.mad > 0 ? p.mad / 7 : sim.rage})`;
   text('speed', String(Math.round(p.v * 3.6)));
   text('lane', p.bank > 0.25 ? `Banking ${p.bank.toFixed(1)} s` : p.wheel > 0.6 ? `Wheelie ${p.wheelT.toFixed(1)} s` : sim.oncoming ? 'Wrong side: x2' : '');
   const r = sim.ride, boss = sim.boss, prey = sim.prey;
@@ -355,7 +365,7 @@ function hud() {
   $('left').className = left > 1 ? 'on ram' : left ? 'on' : '';
   $('right').className = right > 1 ? 'on ram' : right ? 'on' : '';
   // How far away the nearest police are
-  const near = sim.cops.reduce((m, c) => (c.kind === 'mob' ? m : Math.min(m, Math.abs(c.d - p.d))), 99);
+  const near = sim.cops.reduce((m, c) => (c.civil || c.kind === 'mob' ? m : Math.min(m, Math.abs(c.d - p.d))), 99);
   $('tail').hidden = near > 60 || p.bust >= 0.02;
   text('tailm', `Police ${Math.max(1, Math.round(near / 2) * 2)} m`);
   $('tail').classList.toggle('hot', near < 9);

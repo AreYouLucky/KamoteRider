@@ -15,6 +15,7 @@ import { Crowd, Wreckage, Blaze } from './action.js';
 import { Tumble, Hulks, HALF } from './wreck.js';
 import { softDot, setAnisotropy } from './textures.js';
 import { onRoad, chord } from './look.js';
+import { twister } from './props.js';
 
 const MAX_BITS = 700;
 const Q = new THREE.Quaternion(), V = new THREE.Vector3(), S = new THREE.Vector3(), C = new THREE.Color();
@@ -134,6 +135,7 @@ export class View {
 
     this.headlight = new THREE.SpotLight('#ffe9c4', 0, 60, 0.42, 0.75, 1.3);
     this.scene.add(this.headlight, this.headlight.target);
+    this.twister = twister(); this.scene.add(this.twister);
     this.splash = this.flat(new THREE.PlaneGeometry(1, 1), '#ffffff', 0.5); // police light thrown on the road
     this.spot = this.flat(new THREE.CircleGeometry(4.2, 32), '#bcd4ff', 0.55);
     this.beam = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 2.2, 1, 24, 1, true), new THREE.MeshBasicMaterial({ color: '#cfe2ff', transparent: true, opacity: 0.04, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false }));
@@ -272,7 +274,11 @@ export class View {
       this.bits.boom(e.x, -e.d, e.size, -(e.v || 0), e.y ?? 1.2);
       this.wreckage.boom(e.x, e.y ?? 1, -e.d, e.size, -(e.v || 0));
       this.shake = Math.max(this.shake, e.size * 0.75 / (1 + Math.abs(e.d - p.d) / 14));
-    } else if (e.type === 'crash') this.bits.sparks(e.x, 0.8, -e.d, 14, -p.v * 0.5);
+    } else if (e.type === 'smash') this.smash(e, p);
+    else if (e.type === 'mad') { this.shake = Math.max(this.shake, 0.5); for (let i = 0; i < 34; i++) { const a = i / 34 * 6.3; this.bits.add(p.x, 0.9, -p.d, Math.cos(a) * 9, 1 + Math.random() * 6, -p.v + Math.sin(a) * 9, 0.4, 0.7, FIRE, SPARK, 5, 5); } }
+    else if (e.type === 'swirl') { this.shake = Math.max(this.shake, 0.5); for (let i = 0; i < 22; i++) this.bits.add(p.x + (Math.random() - 0.5) * 3, Math.random() * 3, -p.d + (Math.random() - 0.5) * 3, (Math.random() - 0.5) * 14, 3 + Math.random() * 8, -p.v, 1, 0.9, DUST, DUST, 1, 1, 2, 0.6); }
+    else if (e.type === 'flat') { this.jolt = 0.8; this.bits.sparks(p.x, 0.15, -p.d, 20, -p.v * 0.6); for (let i = 0; i < 5; i++) this.bits.smoke(p.x, 0.2, -p.d + 0.5, -p.v * 0.7, 0.6, 0.6, 0); }
+    else if (e.type === 'crash') this.bits.sparks(e.x, 0.8, -e.d, 14, -p.v * 0.5);
     else if (e.type === 'hit') { this.shake = Math.max(this.shake, 0.25 + e.damage / 70); this.jolt = Math.min(1.1, 0.5 + e.damage / 45); this.bits.sparks(p.x, 0.7, -p.d, 16, -p.v * 0.7); }
     else if (e.type === 'bump') { this.shake = Math.max(this.shake, 0.15 + e.power * 0.3); this.jolt = Math.max(this.jolt || 0, 0.35 + e.power * 0.4); this.bits.sparks(e.x, 0.7, -e.d, 8 + e.power * 10, -p.v * 0.7); }
     else if (e.type === 'bullet') this.bits.sparks(e.x, 0.2, -e.d, 7, 0);
@@ -294,6 +300,18 @@ export class View {
     }
   }
 
+  // Something on the road is ridden over, kicked away or shot: it flies off and leaves splinters or feathers
+  smash(e, p) {
+    const old = this.models.get(e.id), v = p.v;
+    if (old && e.kind !== 'chicken') {
+      this.models.delete(e.id);
+      this.hulks.add(old.m, HALF[e.kind] ? e.kind : 'box', { up: e.kind === 'cone' ? 7 : 5 + Math.random() * 3, vz: -v * (0.75 + Math.random() * 0.3), vx: (Math.sign(e.x - p.x) || 1) * (2 + Math.random() * 4) });
+    }
+    const [n, a, b, size, float] = SPLIT[e.kind] || SPLIT.box;
+    for (let i = 0; i < n; i++) this.bits.add(e.x + (Math.random() - 0.5), 0.4 + Math.random() * 0.7, -e.d, (Math.random() - 0.5) * 9, 2 + Math.random() * 6, -v * (float ? 0.45 : 0.75) + (Math.random() - 0.5) * 8, size, float ? 1.5 : 0.7, i % 2 ? a : b, i % 2 ? a : b, 1, float ? 2.2 : 11, float ? 2.6 : 0.4, 1);
+    if (e.kind !== 'chicken') this.shake = Math.max(this.shake, e.kind === 'cone' ? 0.08 : 0.25);
+  }
+
   // The model of whatever blew up changes hands: from the rules to the wrecks
   ruin(e) {
     const old = e.id != null && this.models.get(e.id);
@@ -311,7 +329,7 @@ export class View {
   sync(list, kind, dt, place) {
     for (const o of list) {
       let e = this.models.get(o.id);
-      if (!e) { e = { m: this.garage.take(kind(o), o.id) }; this.models.set(o.id, e); }
+      if (!e) { e = { m: this.garage.take(kind(o), o.id), kind: o.kind }; this.models.set(o.id, e); }
       e.seen = this.frame;
       place(o, e.m, dt);
       this.roll(e.m, e.m.position.z);
@@ -474,7 +492,7 @@ export class View {
       const m = this.models.get(o.id)?.m || this.garage.take(o.kind, o.id);
       this.models.delete(o.id);
       setDetail(m, -o.d - this.camera.position.z > -42);
-      this.hulks.add(m, o.kind, { burn: o.burn, side: Math.sign(o.vx), vx: o.vx, vz: -o.v, up: o.burn ? 4 + o.fly * 1.5 : 3.6 });
+      this.hulks.add(m, o.kind, { burn: o.burn, side: Math.sign(o.vx), vx: o.vx, vz: -o.v, up: o.lift || (o.burn ? 4 + o.fly * 1.5 : 3.6) });
     }
     this.hulks.update(sim.frozen ? step * 0.03 : playing || this.fall ? dt : 0, this.camera.position.z, (b, hit) => {
       this.shake = Math.max(this.shake, Math.min(0.3, hit * 0.02) / (1 + Math.abs(b.z + p.d) / 12));
@@ -495,9 +513,9 @@ export class View {
       g.rotation.y = o.dir < 0 ? Math.PI : 0;
     });
     const flash = Math.floor(t * 4) % 2;
-    this.sync(sim.cops, (o) => o.kind, step, (o, g) => {
+    this.sync(sim.cops, (o) => o.ride || o.kind, step, (o, g) => {
       g.position.set(o.x, 0, -o.d);
-      const bike = o.kind === 'moto';
+      const bike = o.bike;
       g.rotation.set(0, -o.vx * (bike ? 0.025 : 0.035), bike ? THREE.MathUtils.clamp(-o.vx * 0.06, -0.6, 0.6) : o.vx * 0.012);
       const jolt = this.jolts.get(o.id);
       if (jolt > 0.02) { const w = Math.sin(jolt * 14) * jolt; g.rotation.z += w * (bike ? 0.2 : 0.03); g.rotation.y += w * (bike ? 0.1 : 0.02); this.jolts.set(o.id, jolt * Math.exp(-dt * 7)); }
@@ -506,6 +524,7 @@ export class View {
       const warn = o.state === 'windup' || o.state === 'ram';
       red.visible = warn || !!flash;
       blue.visible = warn || !flash;
+      if (o.kind === 'rage') { red.visible = blue.visible = warn ? Math.floor(t * 12) % 2 === 0 : !!flash; if (step && Math.random() < 0.35) this.bits.smoke(o.x - 0.7, 0.4, -o.d + 3.2, -o.v * 0.7, 0.8, 0.7, 0); }
       const s = warn ? 1.6 : 1; // both lamps on: about to ram
       red.scale.setScalar(s); blue.scale.setScalar(s);
     });
@@ -515,16 +534,40 @@ export class View {
       g.userData.turret.rotation.y = Math.atan2(p.x - o.x, Math.max(8, o.d - p.d));
     });
     if (sim.boss) this.sync([sim.boss], (o) => o.kind, step, (o, g) => {
-      const u = g.userData, warn = o.act === 'warn' || o.act === 'slam';
-      g.position.set(o.x, o.kind === 'mecha' ? Math.abs(Math.sin(o.d * 0.16)) * 0.25 : 0, -o.d);
+      const u = g.userData, warn = o.act === 'warn' || o.act === 'slam' || o.act === 'sweep', hop = o.kind === 'bigjeep' ? Math.abs(Math.sin(o.d * 0.09)) * 0.3 + (o.act === 'slam' ? Math.abs(Math.sin(o.d * 0.2)) * 0.5 : 0) : 0;
+      g.position.set(o.x, o.kind === 'mecha' ? Math.abs(Math.sin(o.d * 0.16)) * 0.25 : o.air ? 6.4 + Math.sin(t * 1.3) * 0.5 : hop, -o.d);
       g.rotation.set(o.kind === 'mecha' ? -0.1 : warn ? 0.02 : 0, -o.vx * 0.04 + (o.kind === 'mecha' ? Math.sin(t * 0.8) * 0.35 : 0), o.vx * 0.012);
+      // These two look the rider in the face
+      if (o.kind === 'gunship') { g.rotation.set(0.16, Math.PI + Math.atan2(o.x - p.x, Math.max(10, o.d - p.d)) * 0.7, o.vx * 0.05); u.rotor.children.forEach((r, i) => { r.rotation.y = t * (i ? -33 : 33); }); }
+      if (o.kind === 'dozer') { g.rotation.set(Math.sin(t * 23) * 0.004, Math.PI - o.vx * 0.05, 0); if (step) { if (Math.random() < 0.5) this.bits.sparks(o.x + (Math.random() - 0.5) * 4.6, 0.1, -o.d + 3, 2, -o.v * 0.6); if (Math.random() < 0.4) this.bits.smoke(o.x + 0.8, 4.2, -o.d, -o.v * 0.6, 0.9, 0.9); } }
+      if (o.kind === 'bigjeep' && step && Math.random() < 0.6) for (const s of [-1, 1]) this.bits.fire(o.x + s * 1.5, 5, -o.d - 2, -o.v * 0.9, 0.5);
       u.beacons[0].visible = warn || !!flash; u.beacons[1].visible = warn || !flash;
       for (const b of u.beacons) b.scale.setScalar(warn ? 1.5 : 1);
       if (u.legs) { const a = Math.sin(o.d * 0.16), arm = o.act === 'missiles' ? 1.4 : 0; u.legs[0].rotation.x = a * 0.6; u.legs[1].rotation.x = -a * 0.6; u.legs[2].rotation.x = -a * 0.5 + arm; u.legs[3].rotation.x = a * 0.5 + arm; }
       if (step && o.hp < o.max * 0.5 && Math.random() < 0.3) this.bits.smoke(o.x + (Math.random() - 0.5) * 2, o.y + 1, -o.d + 1, -o.v * 0.7, 1.2, 1.2);
       if (step && o.hp < o.max * 0.25 && Math.random() < 0.25) this.bits.fire(o.x + (Math.random() - 0.5) * 2, o.y, -o.d + 1, -o.v * 0.8, 1.1);
     });
-    this.sync(sim.mines, (o) => (o.barrel ? 'barrel' : 'mine'), step, (o, g) => { g.position.set(o.x, 0, -o.d); if (!o.barrel) g.scale.setScalar(1.1 + Math.sin(t * 14) * 0.12); });
+    this.sync(sim.mines, (o) => (o.spike ? 'spikes' : o.tyre ? 'tyre' : o.barrel ? 'barrel' : 'mine'), step, (o, g) => {
+      g.position.set(o.x, o.tyre ? 0.9 + Math.abs(Math.sin(o.d * 0.2)) * 0.5 : 0, -o.d);
+      if (o.tyre) g.rotation.set(o.d * -0.7, -Math.atan2(o.vx, 14), 0, 'YXZ'); else if (!o.barrel && !o.spike) g.scale.setScalar(1.1 + Math.sin(t * 14) * 0.12);
+    });
+    this.sync(sim.things, (o) => (o.sign ? 'sign' : o.kind), step, (o, g) => {
+      g.position.set(o.x, o.y || 0, -o.d);
+      if (o.kind === 'copcar') { g.rotation.set(0, (o.id % 2 ? 1 : -1) * (Math.PI / 2 + ((o.id * 7) % 5 - 2) * 0.07), 0); const b = g.userData.beacons; b[0].visible = Math.floor(t * 4 + o.id) % 2 === 0; b[1].visible = !b[0].visible; }
+      else if (o.kind === 'chicken') g.rotation.set(o.y ? Math.sin(t * 30 + o.id) * 0.2 : Math.max(0, Math.sin(t * 5 + o.id)) * -0.3, -Math.sign(o.vx || 1) * Math.PI / 2, o.y ? Math.sin(t * 26 + o.id) * 0.3 : 0);
+      else if (o.kind === 'box') g.rotation.set(o.y * 1.1, o.id * 1.7, o.y * 0.7);
+      else if (o.kind === 'cone') g.rotation.y = o.id;
+      if (o.burning && step && Math.random() < dt * 45) { this.bits.fire(o.x + (Math.random() - 0.5) * 1.8, 0.8, -o.d, 0, 1.2); if (Math.random() < 0.45) this.bits.smoke(o.x, 1.8, -o.d, 0, 1.4, 2); }
+    });
+    // The twister: three veils that turn at their own speed, and the dust at its foot
+    const tw = sim.twister, W = this.twister;
+    W.visible = !!tw;
+    if (tw) {
+      const k = Math.min(1, tw.t * 0.8) * Math.min(1, (tw.d - p.d + 25) / 14);
+      W.position.set(tw.x, 0, -tw.d); W.scale.set(k, k, k);
+      W.veils.forEach((v, i) => { v.rotation.y = t * (3.4 + i * 1.7); v.material.map.offset.y = t * -0.25 * (i + 1); v.material.color.copy(DUST).lerp(this.scene.fog.color, 0.35).multiplyScalar(1.15); v.position.set(Math.sin(t * 2 + i) * 0.25, 0, Math.cos(t * 1.7 + i) * 0.25); });
+      if (step) for (let i = 0; i < 2; i++) { const a = Math.random() * 6.3, r = 1 + Math.random() * 2; this.bits.add(tw.x + Math.cos(a) * r, 0.3, -tw.d + Math.sin(a) * r, -Math.sin(a) * 9, 2 + Math.random() * 5, Math.cos(a) * 9 - tw.v, 1, 0.9, DUST, DUST, 1, 1, 2, 0.5); }
+    }
     this.sync(sim.ramps, () => 'ramp', step, (o, g) => g.position.set(o.x, 0, -o.d));
     this.sync(sim.wires, (o) => (o.log ? 'log' : 'wire'), step, (o, g) => g.position.set(o.x, 0, -o.d));
     this.sync(sim.patches, (o) => o.kind, step, (o, g) => { g.position.set(o.x, 0, -o.d); g.scale.set(o.hw * 1.15, 1, o.hl * 1.1); });
@@ -550,7 +593,7 @@ export class View {
     const crowd = this.crowd;
     crowd.begin();
     if (playing) {
-      for (const o of sim.peds) o.dead ? crowd.put(o.x, o.y, -o.d, 0.6, o.age * o.spin * (o.y > 0.3 ? 1 : 0) + (o.y > 0.3 ? 0 : 1.5), o.age * 3, 'fly', o.look) : crowd.put(o.x, o.y, -o.d, -Math.atan2(o.vx, o.v), 0, o.walk, o.run ? 'run' : 'walk', o.look);
+      for (const o of sim.peds) o.dead ? crowd.put(o.x, o.y, -o.d, 0.6, o.age * o.spin * (o.y > 0.3 ? 1 : 0) + (o.y > 0.3 ? 0 : 1.5), o.age * 3, 'fly', o.look) : crowd.put(o.x, o.y, -o.d, -Math.atan2(o.vx, o.v), 0, o.walk, o.run ? 'run' : o.angry ? (sim.time - (o.threw ?? -9) < 0.6 ? 'run' : 'throw') : 'walk', o.look);
       for (const c of sim.cops) if (c.kind === 'mob') for (let i = 0; i < 3; i++) crowd.put(c.x + (i - 1) * 0.5, 1.6, -c.d + (i % 2) * 0.7 - 0.2, Math.PI + Math.sin(t * 2 + i) * 0.4, 0, t * 2 + i * 2, i === 1 && c.t > 0.4 ? 'walk' : 'throw', c.id + i * 2);
     }
     crowd.end();
@@ -602,6 +645,9 @@ export class View {
     this.renderer.toneMappingExposure = 0.74 * (1 + this.flare * (this.still ? 0.8 : 5));
     this.drawGlows(sim, t, scale, haze);
     this.rain.update(this.time, this.camera, p.v, this.city.rain, this.city.flakes);
+    // Kamote mode: the bike burns
+    if (step && !this.fall && p.mad > 0) { for (const s of [-1, 1]) this.bits.fire(p.x + s * 0.3, 0.25 + p.y, z + 0.8, -p.v * 0.75, 0.55); this.bits.add(p.x + (Math.random() - 0.5) * 0.8, 0.4 + p.y + Math.random(), z + 0.6, (Math.random() - 0.5) * 3, Math.random() * 3, -p.v * 0.6, 0.22, 0.6, FIRE, SPARK, 5, 2); }
+    if (step && !this.fall && p.flat > 0 && !p.y && Math.random() < 0.7) this.bits.sparks(p.x, 0.06, z + 0.6, 2, -p.v * 0.7);
     // The slipper on the road, and the side of the bike along the rail
     if (step && !this.fall && p.drag > 0.6) { const s = Math.sign(p.load); this.bits.sparks(p.x + s * 1.02, 0.08, z + 0.05, Math.random() < 0.6 ? 2 : 1, -p.v * 0.55); if (Math.random() < 0.35) this.bits.smoke(p.x + s, 0.12, z + 0.3, -p.v * 0.8, 0.3, 0.4, 0); }
     if (step && !this.fall && p.grind) this.bits.sparks(p.x + Math.sign(p.x) * 0.35, 0.65, z, 3, -p.v * 0.6);
@@ -629,7 +675,7 @@ export class View {
       if (wet > 0.15) w.put(x, -y, z, Math.min(size * 1.7, 7), c.r * k * wet * 2.2, c.g * k * wet * 2.2, c.b * k * wet * 2.2, 0, 0, 2);
     };
     for (const piece of this.city.live.values()) for (const l of piece.userData.lamps) if (l.face !== -1) shine(l.x, l.y, piece.position.z + l.z, l.size, l.color, 0.55 * night);
-    const lampsOf = (m) => {
+    const lampsOf = (m, kind) => {
       for (const l of m.userData.lamps) {
         // Lamps on the far side of a vehicle do not shine at the camera
         if (Math.abs(l.z) > 0.4) { const c = Math.cos(m.rotation.y); if (l.z * c < 0 && Math.abs(c) > 0.5) continue; }
@@ -639,9 +685,9 @@ export class View {
         shine(V.x, V.y, V.z, l.size, l.color, 0.8 * night);
       }
       const b = m.userData.beacons;
-      if (b) b.forEach((o, i) => { if (!o.visible) return; V.copy(o.position); m.localToWorld(V); shine(V.x, V.y + 0.05, V.z + 0.2, (1.6 + this.city.night * 1.8) * o.scale.x, i ? BLUE : RED, 0.55 + this.city.night * 0.5); });
+      if (b) b.forEach((o, i) => { if (!o.visible) return; V.copy(o.position); m.localToWorld(V); shine(V.x, V.y + 0.05, V.z + 0.2, (1.6 + this.city.night * 1.8) * o.scale.x, kind === 'rage' ? AMBER : i ? BLUE : RED, 0.55 + this.city.night * 0.5); });
     };
-    for (const e of this.models.values()) lampsOf(e.m);
+    for (const e of this.models.values()) lampsOf(e.m, e.kind);
     // Dust floating in the low sun
     const cam = this.camera.position;
     for (let i = 0; i < 46; i++) {
@@ -652,7 +698,7 @@ export class View {
     if (this.player.visible && !this.inside) lampsOf(this.player);
     g.end(scale, haze * 0.8); w.end(scale, haze * 0.8);
     let cop = null;
-    for (const c of sim.cops) if (!cop || Math.abs(c.d - sim.p.d) < Math.abs(cop.d - sim.p.d)) cop = c;
+    for (const c of sim.cops) if (!c.civil) if (!cop || Math.abs(c.d - sim.p.d) < Math.abs(cop.d - sim.p.d)) cop = c;
     this.splash.visible = !!cop;
     if (cop) {
       this.splash.position.set(cop.x, 0.05, -cop.d);
@@ -782,4 +828,7 @@ function gallop(legs, d, k) { legs.forEach((l, i) => { l.rotation.x = Math.sin(d
 const T = new THREE.Vector3(), BRASS = new THREE.Color('#ffc04a');
 const UP = new THREE.Vector3(0, 1, 0);
 const DIRT = { desert: new THREE.Color('#d9b27a'), snow: new THREE.Color('#e8f0fb'), mud: new THREE.Color('#6b4d30'), canyon: new THREE.Color('#b5714a') };
+// What flies about when something breaks: how many, two colours, size, does it float
+const SPLIT = Object.fromEntries(Object.entries({ box: [16, '#c79a56', '#8f6a36', 0.2], barrier: [12, '#e9e6de', '#c3231b', 0.18], cone: [4, '#ff5a14', '#ffffff', 0.12], tyres: [10, '#1b1c1f', '#3a3b40', 0.25], chicken: [16, '#ffffff', '#e8dcc4', 0.15, true] }).map(([k, [n, a, b, s, f]]) => [k, [n, new THREE.Color(a), new THREE.Color(b), s, f]]));
+const AMBER = new THREE.Color('#ff8a10');
 const PURPLE = new THREE.Color('#e06ac0'), RED = new THREE.Color('#ff1020'), BLUE = new THREE.Color('#1c48ff'), SPRAY = new THREE.Color('#aab4c4'), STAR = new THREE.Color('#ffe14a');

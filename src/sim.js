@@ -37,7 +37,7 @@ const COPS = {
   mob: { hw: 1, hl: 2.4, adv: 16, dmg: 12, skill: 0.8, points: 800, hp: 5, civil: true }, // angry people on a cab, with molotovs
   swat: { hw: 1.1, hl: 2.7, adv: 17, dmg: 16, skill: 0.9, points: 1000, hp: 8 }, // drives ahead and rolls out spikes
   rival: { hw: 0.4, hl: 1.1, adv: 16, dmg: 6, skill: 0.8, points: 350, hp: 2, bike: true, civil: true }, // another gang: they kick
-  rage: { hw: 1.1, hl: 3.2, adv: 13, dmg: 14, skill: 0.85, points: 900, hp: 7, civil: true }, // a jeepney driver who has had enough
+  rage: { hw: 1.1, hl: 3.2, adv: 13, dmg: 11, skill: 0.85, points: 900, hp: 7, civil: true }, // a jeepney driver who has had enough
 };
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));

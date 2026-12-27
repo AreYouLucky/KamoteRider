@@ -26,6 +26,10 @@ button:focus-visible { outline: 3px solid var(--paper); outline-offset: 3px; }
 #mult { font: italic 900 expanded 24px/1 Archivo, sans-serif; opacity: .75; }
 #mult.hot { color: var(--yellow); opacity: 1; }
 #multrow .bar { width: 110px; height: 6px; }
+#ragerow { display: flex; align-items: center; gap: 8px; margin-top: 6px; } #ragerow small { font-size: 14px; line-height: 1; color: #ff9fd8; } #ragerow .bar { flex: 1; height: 6px; } #rage { background: #ff5fc0 !important; }
+body.mad #ragerow small { color: #fff; } body.mad #flash::before { content: ''; position: fixed; inset: 0; box-shadow: inset 0 0 90px 18px rgba(255, 96, 20, .55); animation: mad .3s infinite alternate; } @keyframes mad { from { opacity: .6; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { body.mad #flash::before { animation: none; } }
+.touch #ragerow { margin-top: 4px; } .touch #ragerow small { display: none; } .touch #ragerow .bar { height: 5px; }
 #lane { color: var(--yellow); font-size: 20px; min-height: 1.4em; }
 #waves { position: absolute; left: 50%; transform: translateX(-50%); display: flex; gap: 8px; padding: 0; list-style: none; }
 #waves li { width: 46px; padding: 7px 6px; background: rgba(12, 13, 16, .55); opacity: .6; }
