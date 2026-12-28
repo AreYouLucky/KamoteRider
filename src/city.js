@@ -9,8 +9,11 @@ import { weld, Shape, glow } from './shape.js';
 import { drift, driftBumps, asphalt, asphaltBumps, cloudMap, concrete, concreteBumps, facadeBumps, turf, turfBumps, facades, leaves, shopRect, shops, signRect, SIGN_COUNT, softDot } from './textures.js';
 import { seeded, FIRST_LIGHT, ROAD_HALF } from './sim.js';
 import { Corners } from './corners.js';
-import { zoneAt, landOf, landWeight, LANDS, GAP, START } from './lands.js';
+import { zoneAt, landOf, landWeight, firstLand, FIRST, LANDS, GAP, START } from './lands.js';
 import { PLACES, giant } from './places.js';
+import { COUNTRIES } from './worlds.js';
+import { DIMENSIONS } from './dimensions.js';
+import { OCEAN } from './ocean.js';
 
 export const PIECE = 40;
 export const REFLECTION = 1; // layer that is only drawn while the road is wet
@@ -196,7 +199,6 @@ export class Block {
   marks(a, b) {
     const c = this.wallS;
     const mid = (a + b) / 2, len = b - a;
-    c.plain(0.13, 0.012, len, '#b98a1c', -0.16, 0.016, mid).plain(0.13, 0.012, len, '#b98a1c', 0.16, 0.016, mid);
     for (let z = a + 2.5; z < b; z += 8) for (const x of [-4, 4]) c.plain(0.14, 0.012, 3.2, '#b9b6ae', x, 0.016, z);
   }
   sidewalk(side, z, len) {
@@ -452,18 +454,30 @@ const WEATHER = {
   heat: { top: '#5c92c2', low: '#f7d6a0', cloud: '#fff0d8', sun: '#ffcf94', sunI: 6.6, hemi: 2.9, night: 0.05, wet: 0, rain: 0, mist: 0.4, cover: 0, wind: 0.7, puff: 0.36, sunUp: 0.4, dust: 3, shade: [0.012, 0.006, 0.006], shine: [1.06, 1, 0.9], film: [1.06, 0.2] },
   snow: { top: '#6f8fb8', low: '#dfe7f0', cloud: '#f0f4fa', sun: '#ffe6cc', sunI: 4, hemi: 3.2, night: 0.16, wet: 0, rain: 0, snow: 1, mist: 0.45, cover: 0.45, wind: 0.6, puff: 0.7, sunUp: 0.35, dust: 2, shade: [0, 0.008, 0.024], shine: [0.99, 1, 1.03], film: [1.02, 0.16] },
   red: { top: '#3c70b4', low: '#ffc190', cloud: '#ffdcb8', sun: '#ffb676', sunI: 6, hemi: 2.7, night: 0.1, wet: 0, rain: 0, mist: 0.1, cover: 0, wind: 0.4, puff: 0.52, sunUp: 0.18, dust: 1.8, shade: [0.008, 0.004, 0.02], shine: [1.06, 1, 0.92], film: [1.16, 0.22] },
+  dusk: { top: '#3f5fa8', low: '#ffb07a', cloud: '#ffc3a0', sun: '#ffa566', sunI: 5.8, hemi: 2.7, night: 0.3, wet: 0, rain: 0, mist: 0.05, cover: 0.05, wind: 0.4, puff: 0.5, sunUp: 0.12, dust: 1.4, shade: [0.01, 0.004, 0.024], shine: [1.07, 0.99, 0.92], film: [1.14, 0.24] },
+  frost: { top: '#50699c', low: '#f3c6c0', cloud: '#e6d3dc', sun: '#ffcaa6', sunI: 4.2, hemi: 3, night: 0.34, wet: 0, rain: 0, snow: 0.7, mist: 0.3, cover: 0.35, wind: 0.4, puff: 0.66, sunUp: 0.16, dust: 1.6, shade: [0.002, 0.006, 0.028], shine: [1.02, 1, 1.02], film: [1.08, 0.2] },
+  silk: { top: '#7aa0b8', low: '#ffd9bc', cloud: '#ffe9dc', sun: '#ffd09a', sunI: 5, hemi: 3, night: 0.2, wet: 0.1, rain: 0, mist: 0.6, cover: 0.15, wind: 0.3, puff: 0.6, sunUp: 0.24, dust: 2.4, shade: [0.008, 0.008, 0.014], shine: [1.05, 1, 0.95], film: [1.06, 0.18] },
+  pharaoh: { top: '#4a8ac8', low: '#ffdc9a', cloud: '#fff0cc', sun: '#ffcb80', sunI: 6.8, hemi: 2.9, night: 0.05, wet: 0, rain: 0, mist: 0.2, cover: 0, wind: 0.6, puff: 0.3, sunUp: 0.3, dust: 2.2, shade: [0.014, 0.006, 0.004], shine: [1.07, 1, 0.88], film: [1.12, 0.24] },
+  marine: { odd: 0.45, top: '#1f78d0', low: '#d4eef4', cloud: '#ffffff', sun: '#fff0d0', sunI: 5.8, hemi: 3, night: 0.05, wet: 0.12, rain: 0, mist: 0, cover: 0, wind: 0.8, puff: 0.56, sunUp: 0.42, dust: 1, shade: [0, 0.01, 0.02], shine: [1, 1.02, 1.02], film: [1.18, 0.2] },
+  // The other dimensions
+  void: { odd: 1, space: 1, top: '#1c1150', low: '#b85cc0', cloud: '#a878d8', sun: '#b8d0ff', sunI: 4.4, hemi: 3.1, night: 0.55, wet: 0.15, rain: 0, mist: 0.3, cover: 0.05, wind: 0.3, puff: 0.3, sunUp: 0.32, dust: 2, shade: [0.012, 0.004, 0.03], shine: [0.98, 1, 1.08], film: [1.2, 0.2] },
+  bliss: { odd: 0.8, top: '#5cb0f6', low: '#fff0cc', cloud: '#ffffff', sun: '#ffe6b0', sunI: 4.6, hemi: 3.3, night: 0.05, wet: 0, rain: 0, mist: 0.5, cover: 0, wind: 0.2, puff: 0.46, sunUp: 0.4, dust: 1.6, shade: [0.008, 0.01, 0.02], shine: [1.05, 1.02, 0.97], film: [1.04, 0.14] },
+  inferno: { odd: 1, top: '#3a0c10', low: '#ff6a2a', cloud: '#8a3024', sun: '#ff9a5a', sunI: 4.8, hemi: 2.9, night: 0.5, wet: 0, rain: 0, mist: 0.3, cover: 0.4, wind: 0.7, puff: 0.75, sunUp: 0.2, dust: 2.4, shade: [0.02, 0.002, 0.006], shine: [1.12, 0.96, 0.86], film: [1.16, 0.24] },
+  candy: { odd: 0.85, top: '#3f9cf6', low: '#ffd0ea', cloud: '#fff0fa', sun: '#ffeec4', sunI: 5.6, hemi: 3.2, night: 0.06, wet: 0.06, rain: 0, mist: 0.12, cover: 0, wind: 0.4, puff: 0.55, sunUp: 0.42, dust: 1, shade: [0.006, 0.006, 0.014], shine: [1.03, 1.01, 1.02], film: [1.24, 0.16] },
   monsoon: { top: '#7690a4', low: '#e2dcc6', cloud: '#d8dbd8', sun: '#ffe6bd', sunI: 3.2, hemi: 3.2, night: 0.2, wet: 0.7, rain: 0.35, mist: 0.35, cover: 0.65, wind: 0.8, puff: 0.86, sunUp: 0.4, dust: 2.4, shade: [0.002, 0.01, 0.012], shine: [1.02, 1.01, 0.96], film: [1.05, 0.16] },
 };
-const OWN = { jungle: 'green', desert: 'heat', snow: 'snow', canyon: 'red', mud: 'monsoon' };
+const OWN = { jungle: 'green', desert: 'heat', snow: 'snow', canyon: 'red', mud: 'monsoon', usa: 'dusk', russia: 'frost', china: 'silk', egypt: 'pharaoh', alien: 'void', heaven: 'bliss', hell: 'inferno', rainbow: 'candy', ocean: 'marine' };
 // What lies on the road there: colour and how much of it. Far hills take a tint too.
-const COAT = { jungle: ['#6b5c38', 0.42], desert: ['#dcb273', 0.56], snow: ['#eef4ff', 0.8], canyon: ['#b06a42', 0.4], mud: ['#5a4028', 0.92], sea: ['#e6cf9c', 0.3], base: ['#c9b27c', 0.34] };
-const FAR0 = { jungle: '#2f6a4a', desert: '#c98f52', snow: '#a9bfe0', canyon: '#b0583a', mud: '#5a7a52' };
+const COAT = { jungle: ['#6b5c38', 0.42], desert: ['#dcb273', 0.56], snow: ['#eef4ff', 0.8], canyon: ['#b06a42', 0.4], mud: ['#5a4028', 0.92], sea: ['#e6cf9c', 0.3], base: ['#c9b27c', 0.34], russia: ['#e9f0fc', 0.62], egypt: ['#e3bd80', 0.5], china: ['#b9a17c', 0.2], ocean: ['#c4bca8', 0.3], alien: ['#5a3f8a', 0.4], hell: ['#3a1512', 0.42] };
+// Roads that are not of this world: 1 all the colours, 2 lava in the cracks, 3 lights along the edge, 4 white with gold
+const ODD = { rainbow: 1, hell: 2, alien: 3, heaven: 4 };
+const FAR0 = { jungle: '#2f6a4a', desert: '#c98f52', snow: '#a9bfe0', canyon: '#b0583a', mud: '#5a7a52', usa: '#8c7a86', russia: '#a3b2d6', china: '#6d9a86', egypt: '#d6a764', alien: '#7a4ca8', heaven: '#dfe6fa', hell: '#7a2a1c', rainbow: '#b8a8e8', ocean: '#7fb0d0' };
 const FAR = Object.fromEntries(Object.entries(FAR0).map(([k, c]) => [k, new THREE.Color(c)])), tone = new THREE.Color();
 for (const w of Object.values(WEATHER)) for (const k of ['top', 'low', 'cloud', 'sun']) w[k] = new THREE.Color(w[k]);
 for (const w of Object.values(WEATHER)) { w.shade = new THREE.Vector3(...w.shade); w.shine = new THREE.Vector3(...w.shine); w.film = new THREE.Vector2(...w.film); }
 // Seconds of chase at which each weather is fully there. From LOOP on it starts over.
 const SKY = [[0, 'gold'], [18, 'gold'], [28, 'rain'], [50, 'rain'], [60, 'fresh'], [80, 'fresh'], [92, 'mist'], [112, 'mist'], [124, 'sunset'], [150, 'sunset'], [162, 'rain'], [180, 'rain'], [192, 'gold'], [210, 'gold']].map(([at, name]) => ({ ...WEATHER[name], at, name }));
-const NUMBERS = ['sunI', 'hemi', 'night', 'wet', 'rain', 'snow', 'mist', 'cover', 'wind', 'puff', 'sunUp', 'dust'], COLORS = ['top', 'low', 'cloud', 'sun'], VECTORS = ['shade', 'shine', 'film'];
+const NUMBERS = ['sunI', 'hemi', 'night', 'wet', 'rain', 'snow', 'mist', 'cover', 'wind', 'puff', 'sunUp', 'dust', 'odd', 'space'], COLORS = ['top', 'low', 'cloud', 'sun'], VECTORS = ['shade', 'shine', 'film'];
 function mixWeather(out, a, b, f) {
   for (const n of NUMBERS) out[n] = (a[n] || 0) + ((b[n] || 0) - (a[n] || 0)) * f;
   for (const n of COLORS) out[n].lerpColors(a[n], b[n], f);
@@ -496,6 +510,7 @@ function skyMaterial() {
 
 export const rush = { value: 0 }; // metres the road runs past while the shutter is open
 const pour = { value: 0 };
+export const oneWay = { value: 0 };
 function roadMaterial(wet) {
   const m = new THREE.MeshStandardMaterial({ map: asphalt(), roughness: 0.9, transparent: true, envMapIntensity: 0.75 });
   const bends = m.onBeforeCompile;
@@ -507,21 +522,32 @@ function roadMaterial(wet) {
     s.uniforms.rush = rush;
     s.uniforms.dropTime = breeze.time;
     s.uniforms.pour = pour;
+    s.uniforms.odds = { value: LANDS.map((n) => ODD[n] || 0) };
+    s.uniforms.firstLand = FIRST; s.uniforms.oneWay = oneWay;
     s.uniforms.coats = { value: LANDS.map((n) => { const [c, k] = COAT[n] || ['#000', 0]; tone.set(c); return new THREE.Vector4(tone.r, tone.g, tone.b, k); }) };
-    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nvarying vec2 vRoad; varying vec4 vCoat; uniform vec4 coats[${LANDS.length}];`)
+    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nvarying vec2 vRoad; varying vec4 vCoat; varying vec2 vOdd; uniform float odds[${LANDS.length}]; uniform float firstLand; uniform vec4 coats[${LANDS.length}];`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>\nvRoad = (modelMatrix * vec4(position, 1.)).xz;
-        { float part = max(0., -vRoad.y - ${START}.) / ${GAP}., at = fract(part) * ${GAP}.; vCoat = coats[int(mod(part, ${LANDS.length}.))]; vCoat.a *= smoothstep(130., 185., at) * smoothstep(${GAP - 70}., ${GAP - 125}., at); }`);
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vRoad; varying vec4 vCoat; uniform float wet, rush, dropTime, pour; uniform sampler2D puddles, grain;')
+        { float part = max(0., -vRoad.y - ${START}.) / ${GAP}., at = fract(part) * ${GAP}.; int no = int(mod(part + firstLand, ${LANDS.length}.)); vCoat = coats[no]; vOdd = vec2(odds[no], smoothstep(130., 185., at) * smoothstep(${GAP - 70}., ${GAP - 125}., at)); vCoat.a *= smoothstep(130., 185., at) * smoothstep(${GAP - 70}., ${GAP - 125}., at); }`);
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vRoad; varying vec4 vCoat; varying vec2 vOdd; uniform float wet, rush, dropTime, pour, oneWay; uniform sampler2D puddles, grain;')
       .replace('#include <map_fragment>', `
         vec2 at = vec2(vRoad.x + 8.6, vRoad.y) / 17.2, along = vec2(0., rush / 17.2);
         // The open shutter: close to the bike the road runs into streaks
         vec3 tar = texture2D(map, at).rgb; if (rush > .02) tar = (tar + texture2D(map, at + along * .33).rgb + texture2D(map, at - along * .33).rgb + texture2D(map, at + along).rgb + texture2D(map, at - along).rgb) / 5.;
+        // The middle: a double yellow line, or white dashes when all lanes go the same way
+        { float mid = abs(vRoad.x), px = fwidth(vRoad.x) + .004, two = 1. - smoothstep(.065 - px, .065 + px, abs(mid - .16)), one = (1. - smoothstep(.07 - px, .07 + px, mid)) * step(fract(-vRoad.y / 8.), .4);
+          tar = mix(tar, oneWay > .5 ? vec3(.42, .41, .38) : vec3(.44, .23, .012), (oneWay > .5 ? one : two) * step(13., abs(vRoad.y + ${FIRST_LIGHT}.)) * .9); }
         float low1 = texture2D(puddles, vRoad / 31.).g * .65 + texture2D(puddles, vRoad / 9.).b * .35;
         // Sand, snow or mud on the road: thick at the edges, worn away where wheels run
         float side = abs(vRoad.x) / 8.6, lane = abs(fract(vRoad.x / 4.) - .5), track = smoothstep(.13, .05, abs(lane - .19)), fine1 = texture2D(puddles, vRoad / 2.7).b;
         float coat = vCoat.a < .01 ? 0. : smoothstep(.40, .60, low1 + (fine1 - .5) * .3 + .42 * (side * side - .45) + (vCoat.a - .5) * 1.15 - track * .2);
         float deep = smoothstep(.75, .95, vCoat.a) * step(vCoat.r, .5);
         tar = mix(tar, vCoat.rgb * (.62 + .55 * fine1 + tar.r * .9) * (1. - track * mix(.22, .5, deep)) * mix(1., .55 + low1 * .95, deep), coat * .94);
+        vec3 glow = vec3(0.);
+        if (vOdd.y > .01) {
+          if (vOdd.x > .5 && vOdd.x < 1.5) { float h = clamp((vRoad.x + 8.6) / 17.2, 0., .999) * 6., k = floor(h); vec3 band = k < 1. ? vec3(.85, .08, .12) : k < 2. ? vec3(.95, .33, .05) : k < 3. ? vec3(.92, .70, .08) : k < 4. ? vec3(.10, .62, .18) : k < 5. ? vec3(.06, .36, .90) : vec3(.42, .14, .86); tar = mix(tar, band * (.55 + tar.r * 1.6), vOdd.y * .8); }
+          else if (vOdd.x > 1.5 && vOdd.x < 2.5) { float c = abs(texture2D(puddles, vRoad / 17.).g - .5), side2 = smoothstep(2., 7., abs(vRoad.x)); glow = (vec3(1., .16, .02) * smoothstep(.030, .0, c) * 1.5 + vec3(1., .6, .15) * smoothstep(.010, .0, c)) * vOdd.y * (.35 + .65 * side2); }
+          else if (vOdd.x > 2.5) { float e = abs(abs(vRoad.x) - 8.05), run = .55 + .45 * sin(vRoad.y * .35 - dropTime * 6.); vec3 lamp = vec3(.12, 1., .75); if (vOdd.x > 3.5) { lamp = vec3(1., .62, .12) * .8; float gold = smoothstep(.04, .16, tar.r - tar.b); tar = mix(tar, mix(vec3(.50, .52, .60) * (.8 + tar.r * 1.4), vec3(.95, .58, .10), gold), vOdd.y * .94); } glow = lamp * (1. - smoothstep(.05, .14, e)) * (.6 + 1.6 * run) * vOdd.y; }
+        }
         float pool = smoothstep(.50, .60, low1 + (wet - .5) * .16);
         float damp = wet * mix(.5, 1., pool);
         diffuseColor.rgb = tar * mix(1., .42, damp);`)
@@ -537,6 +563,7 @@ function roadMaterial(wet) {
       .replace('#include <opaque_fragment>', `
         float graze = pow(1. - clamp(dot(normalize(vViewPosition), normal), 0., 1.), 3.);
         diffuseColor.a = 1. - clamp((.10 + .80 * graze) * damp * (.5 + tar.r * 2.2), 0., .72);
+        outgoingLight += glow;
         #include <opaque_fragment>`);
   };
   return m;
@@ -552,7 +579,7 @@ export class City {
     this.plans.push(() => (this.cross = this.make(crossing)));
     while (this.plans.length) this.plans.shift()();
     // The other places are built one by one while the menu is open, or when the road gets there
-    const makers = { highway: openPiece, sea: seaPiece, mountain: mountainPiece, base: basePiece, ...PLACES };
+    const makers = { highway: openPiece, sea: seaPiece, mountain: mountainPiece, base: basePiece, ...PLACES, ...COUNTRIES, ...DIMENSIONS, ...OCEAN };
     this.kit = (zone, n) => { const list = (this.kits[zone] ||= []); return (list[n] ||= this.make(makers[zone], n + 1)); };
     this.plans = LANDS.flatMap((zone) => Array.from({ length: SORTS }, (_, n) => () => this.kit(zone, n)));
     this.tick = 0;
@@ -633,6 +660,7 @@ export class City {
   update(d, chase, time, road) {
     if (this.plans.length && (chase < 0 ? d < 1 || this.tick++ % 3 === 0 : this.tick++ % 6 === 0)) this.plans.shift()();
     const first = Math.floor((d - 30) / PIECE);
+    if (this.from !== firstLand()) { this.from = firstLand(); for (const [i, piece] of this.live) { piece.visible = false; this.pool.push(piece); this.live.delete(i); } } // the ride starts in another country
     for (const [i, piece] of this.live) if (i < first || i > first + AHEAD) { piece.visible = false; this.pool.push(piece); this.live.delete(i); }
     for (let i = first; i <= first + AHEAD; i++) {
       if (this.live.has(i)) continue;
@@ -667,7 +695,7 @@ export class City {
     this.weather = w > 0.5 ? own : f > 0.5 ? b.name : a.name;
     const look = this.painted;
     for (const n of ['top', 'low', 'cloud']) look[n].copy(now[n]);
-    for (const n of ['cover', 'puff', 'sunUp', 'dust']) look[n] = now[n];
+    for (const n of ['odd', 'space', 'cover', 'puff', 'sunUp', 'dust']) look[n] = now[n];
     this.night = now.night;
     grade.gradeLow.value.copy(now.shade); grade.gradeHigh.value.copy(now.shine); grade.gradeMix.value.copy(now.film);
     breeze.time.value = time;

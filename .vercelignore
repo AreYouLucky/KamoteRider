@@ -1,0 +1,7 @@
+# Only needed to make the game, not to play it: keeps the upload small
+assets-src
+voices
+tools
+test
+dist
+supabase

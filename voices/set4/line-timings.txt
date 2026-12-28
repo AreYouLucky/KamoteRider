@@ -1,0 +1,50 @@
+Start-end seconds of each spoken line, from the pauses in the audio (approximate; leave a little room).
+tita-3.mp3
+0.35-2.28 Gobas ka na naman...
+3.11-4.81 Umuwi ka na! Ngayon din!
+5.72-8.51 Hoy! Nasa TV ka! Nakakahiya ka!
+9.15-11.31 Anong sabi ko sa'yo?! Mag-helmet ka!
+12.18-14.52 Ano na naman 'yan?! Ang daming pulis!
+15.31-17.33 Tsinelas ko 'yang suot mo! Ibalik mo!
+18.20-20.51 Suka lang ang pinabili ko! Suka!
+21.44-23.54 Motor ng tito mo 'yan! Lagot ka!
+24.39-26.60 Nasunog na ang sinaing! Dahil sa'yo!
+27.55-29.74 Pag-uwi mo, humanda ka sa akin!
+30.77-32.63 Huwag mo akong babaan ng telepono!
+police-3.mp3
+0.00-1.02 Hoy! Tigil!
+3.11-4.95 Ikaw! Itabi mo! Ngayon na!
+6.53-8.58 Hinto! Huwag mo akong subukan!
+10.12-11.76 Sira ulo ka ba?! Hinto!
+13.18-14.92 Lahat ng unit! Hulihin 'yan!
+16.40-18.14 Harangan n'yo! Huwag palusutin!
+19.56-20.94 Backup! Bilisan n'yo!
+22.47-23.81 Chopper! Sundan mo 'yan!
+25.27-28.88 Wala kang helmet! Wala kang lisensya! Wala kang isip!
+30.90-32.81 Baba! Dapa! Kamay sa ulo!
+34.25-36.09 Huli ka! Tapos ka na!
+37.55-39.70 May tama kami! May tama!
+41.08-42.02 Aaagh!
+43.24-44.36 Aray ko!
+rider-3.mp3
+0.00-0.88 Bahala na!
+2.54-4.78 Hindi ako 'to! Kakambal ko 'to!
+5.97-8.59 Sir, saglit lang! Natatae ako!
+9.72-12.42 Wala akong preno! Wala akong preno!
+13.52-15.20 Tabi! Tabi! Tabi!
+16.31-17.32 Ay, kabayo!
+18.46-20.16 Muntik na! Muntik na!
+21.28-23.17 Bagal! Habol pa!
+24.21-25.47 Ayan ang sukli mo!
+26.53-28.03 Pahiram muna! Salamat!
+29.21-31.11 Naku po... ang laki!
+32.33-33.32 Nanay ko po!
+34.43-36.33 Opo, Tita! Opo!
+37.40-39.48 Choppy ka, Tita! Choppy!
+40.24-41.26 Hehehehe!
+42.39-43.81 Wooohooo!
+45.04-45.95 Hiyaaa!
+47.09-48.16 Arrrgh!
+48.75-49.39 Ughhh!
+50.36-52.50 Aray! Aray! Aray!
+53.38-55.48 Aaaaaahhhh!

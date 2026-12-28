@@ -8,6 +8,25 @@
 <meta name="claude:search" content="KamoteRider, a 3D motorcycle chase game played in the browser. Steer a rider through city traffic after running a red light, dodge motorcycle cops, patrol cars, a chopper, tanks, buggies, missiles and giant bosses, ride and steal nine kinds of motorcycles from scooter to superbike, do daily missions, save a slow-motion video of your crash, and chase a high score. Seen from behind the rider or over the handlebars, through Philippine city streets and open palm-lined highway. An endless runner or arcade police chase game.">
 </head>
 <body>
+<div id="load"><style>
+#load { position: fixed; inset: 0; z-index: 50; overflow: hidden; background: #0d0e11; color: #f3f5f7; font: 600 16px/1.35 Archivo, system-ui, sans-serif; transition: opacity .4s; }
+#load.done { opacity: 0; pointer-events: none; }
+#load h1 { position: absolute; left: 7%; top: 9%; margin: 0; font: italic 900 min(15vw, 18vh, 120px)/.86 Archivo, system-ui, sans-serif; letter-spacing: -.02em; } #load h1 span { display: block; color: #ee4215; }
+#load .road { position: absolute; left: 0; right: 0; bottom: 25%; height: 3px; background: #ffc42e; }
+#load .dash { position: absolute; left: 0; right: 0; bottom: calc(25% - 13px); height: 4px; overflow: hidden; } #load .dash u { position: absolute; left: 0; top: 0; width: calc(100% + 120px); height: 100%; background: repeating-linear-gradient(90deg, #3a3f49 0 60px, transparent 60px 120px); animation: road .32s linear infinite; }
+#load .lane { position: absolute; left: 7%; right: 7%; bottom: 25%; } #loadbike { transform: translateX(0); transition: transform .35s linear; } #load .lane svg { display: block; width: min(24vw, 34vh, 190px); overflow: visible; margin-left: calc(min(24vw, 34vh, 190px) * -.1); }
+#load .wheel { transform-box: fill-box; transform-origin: center; animation: spin .42s linear infinite; } #load .wind u { position: absolute; right: 100%; height: 2px; background: #ee4215; animation: wind .5s linear infinite; }
+#load footer { position: absolute; left: 7%; right: 7%; bottom: 7%; display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; } #load p { margin: 0; color: #b4bac4; max-width: 34em; } #load p b { display: block; color: #ffc42e; } #loadnum { font: 900 min(9vw, 13vh, 60px)/.9 Archivo, system-ui, sans-serif; font-variant-numeric: tabular-nums; }
+@keyframes road { to { transform: translateX(-120px); } } @keyframes spin { to { transform: rotate(360deg); } } @keyframes wind { from { transform: translateX(20px); opacity: 0; } 40% { opacity: 1; } to { transform: translateX(-90px); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { #load * { animation: none !important; } }
+</style><h1>Kamote<span>Rider</span></h1>
+<div class="dash" aria-hidden="true"><u></u></div><div class="road" aria-hidden="true"></div>
+<div class="lane" aria-hidden="true"><div id="loadbike"><svg viewBox="0 0 200 140">
+<g fill="none" stroke="#f3f5f7" stroke-width="7"><g class="wheel"><circle cx="38" cy="110" r="25"/><path d="M38 87v46M15 110h46" stroke-width="3"/></g><g class="wheel"><circle cx="162" cy="110" r="25"/><path d="M162 87v46M139 110h46" stroke-width="3"/></g></g>
+<path d="M38 110 78 104 110 106 128 76" fill="none" stroke="#7c838f" stroke-width="7" stroke-linejoin="round"/><path d="M162 110 142 58 128 54" fill="none" stroke="#7c838f" stroke-width="7" stroke-linecap="round"/>
+<path d="M18 74 44 66 86 70 108 58 140 60 148 78 126 90 110 106 80 104 70 84 40 82Z" fill="#ee4215"/><path d="M146 62 158 66 152 78 146 76Z" fill="#ffc42e"/>
+<path d="M58 66 72 60 84 26 104 22 112 34 138 52 134 58 104 46 96 62 104 74 92 98 104 104 102 110 82 106 86 78 66 72Z" fill="#f3f5f7"/><circle cx="106" cy="10" r="11" fill="#f3f5f7"/><path d="M95 8a11 11 0 0 1 22-1l-5-2z" fill="#0d0e11"/></svg></div></div>
+<footer><p id="loadsays" aria-live="off"><b>Loading</b>Starting the engine</p><span id="loadnum" role="progressbar" aria-label="Loading" aria-valuemin="0" aria-valuemax="100">0</span></footer></div>
 <canvas id="game" aria-label="KamoteRider, a motorcycle chase game"></canvas>
 <div id="flash"></div>
 <div id="white"></div>
@@ -20,21 +39,14 @@
     <div id="stars" role="img" aria-label="Wanted level"><i>&#9733;</i><i>&#9733;</i><i>&#9733;</i><i>&#9733;</i><i>&#9733;</i></div>
     <div id="lane"></div>
   </div>
-  <ol id="waves" aria-label="Police waves">
-    <li><svg viewBox="0 0 32 20"><circle cx="6" cy="14" r="4.5"/><circle cx="26" cy="14" r="4.5"/><path d="M6 14l6-7h8l6 7M10 14h10M20 7l-2-4h4"/></svg></li>
-    <li><svg viewBox="0 0 32 20"><path d="M2 14V10l5-1 4-5h10l4 5 5 1v4z"/><circle cx="8" cy="15" r="3"/><circle cx="24" cy="15" r="3"/><path d="M14 4V1h4v3"/></svg></li>
-    <li><svg viewBox="0 0 32 20"><path d="M2 2h22M13 2v4M6 11a7 5 0 0 1 14-2l9-2v4l-9 1a7 4 0 0 1-14-1zM7 18h13M10 15v3M17 15v3"/></svg></li>
-    <li><svg viewBox="0 0 32 20"><path d="M4 12h22l3 3-3 4H6l-3-4zM9 12V7h10v5M19 8h11"/></svg></li>
-    <li><svg viewBox="0 0 32 20"><circle cx="7" cy="14" r="5"/><circle cx="25" cy="14" r="5"/><path d="M12 13h8M9 9l3-7h8l3 7M7 9h18"/></svg></li>
-    <li><svg viewBox="0 0 32 20"><path d="M3 10l5-4h15l7 4-7 4H8zM8 6L4 1M8 14l-4 5"/></svg></li>
-  </ol>
   <div id="turns"><canvas width="150" height="190" aria-hidden="true"></canvas><b></b><small></small></div>
+  <div id="aim"><span id="aimtext"></span><b id="aimnow"></b></div>
+  <div id="perks"></div>
   <div id="boss" hidden><span id="bossname"></span><i class="bar"><i id="bosshp"></i></i></div>
   <div id="steal" hidden><kbd>R</kbd><span id="stealname"></span></div>
   <button id="pause" aria-label="Pause">II</button>
   <button id="cam" aria-label="Switch view"><svg viewBox="0 0 32 24"><path d="M2 12s5-8 14-8 14 8 14 8-5 8-14 8S2 12 2 12z"/><circle cx="16" cy="12" r="4"/></svg></button>
   <div id="left">Police</div><div id="right">Police</div>
-  <div id="tail" hidden><svg viewBox="0 0 34 18" aria-hidden="true"><path d="M2 13V9l5-1 4-5h11l4 5 6 1v4h-3a3 3 0 0 1-6 0H11a3 3 0 0 1-6 0Z"/></svg><b id="tailm"></b></div>
   <div id="behind"><i></i><i></i><i></i><i></i><i></i></div>
   <div id="gauges">
     <div id="speedo"><span id="speed">0</span><small>km/h</small></div>
@@ -42,10 +54,10 @@
     <label><span id="ridename">Bike</span><i class="bar"><i id="armor"></i></i></label>
     <label>Nitro<i class="bar"><i id="nitro"></i></i></label>
   </div>
-  <div id="bust" hidden>Speed up! They are arresting you<i class="bar"><i id="bustbar"></i></i></div>
+  <div id="bust" hidden>Speed up!<span> They are arresting you</span><i class="bar"><i id="bustbar"></i></i></div>
   <div id="arsenal">
     <div><kbd>F</kbd><span id="gun">Pistol</span><b id="ammo"></b></div>
-    <div><kbd>E</kbd><span>Kick</span></div>
+    <div id="kickrow"><kbd>E</kbd><span>Kick</span></div>
     <div data-n="grenade"><kbd>G</kbd><span>Grenade</span><b></b></div>
     <div data-n="freeze"><kbd>T</kbd><span>Freeze</span><b></b></div>
     <div data-n="nuke"><kbd>N</kbd><span>Nuke</span><b></b></div>
@@ -54,22 +66,25 @@
   <div id="pads">
     <div id="steer" aria-label="Steer"><i>&#9664;</i><b></b><u>Wheelie</u><s>Brake</s><i>&#9654;</i></div>
     <button data-act="freeze" data-n="freeze"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v20M3.3 7l17.4 10M20.7 7L3.3 17M9.5 3.5L12 6l2.5-2.500M9.5 20.500L12 18l2.5 2.5"/></svg><span>Freeze</span><b></b></button><button data-act="nuke" data-n="nuke"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="2"/><path d="M9 6.800L6.5 2.500a11 11 0 0 1 11 0L15 6.800M6 12H1a11 11 0 0 0 5.5 9.500L9 17.200M18 12h5a11 11 0 0 1-5.5 9.500L15 17.2"/></svg><span>Nuke</span><b></b></button>
-    <button data-act="nitro"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="f" d="M14 1L4 14h7l-1 9L20 10h-7z"/></svg><span>Nitro</span></button><button data-act="fire"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7.5"/><path d="M12 1v7M12 16v7M1 12h7M16 12h7"/></svg><span>Fire</span></button><button data-act="kick"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="f" d="M6 2h7v9l8 4.500c1.5 1 1.5 4.5 0 4.500H6z"/></svg><span>Kick</span></button>
+    <button data-act="nitro"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="f" d="M14 1L4 14h7l-1 9L20 10h-7z"/></svg><span>Nitro</span></button><button data-act="fire"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7.5"/><path d="M12 1v7M12 16v7M1 12h7M16 12h7"/></svg><span>Fire</span><b id="ammopad" hidden></b></button><button data-act="kick"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="f" d="M6 2h7v9l8 4.500c1.5 1 1.5 4.5 0 4.500H6z"/></svg><span id="kickword">Kick</span></button>
     <button data-act="grenade" data-n="grenade"><svg viewBox="0 0 24 24" aria-hidden="true"><circle class="f" cx="10.5" cy="14.5" r="7.5"/><path d="M15.5 8.500L18 6c1-1.5 3-1 4 0"/></svg><span>Bomb</span><b></b></button><button data-act="up"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="17.5" r="4.5"/><circle cx="18.5" cy="9" r="4"/><path d="M6 17.500L12 10l4-6M12 10l6.5-1"/></svg><span>Wheelie</span></button><button data-act="down"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M8 7v10M16 7v10"/></svg><span>Brake</span></button>
     <button data-act="steal" id="stealpad" hidden>Steal</button>
   </div>
 </div>
+<button id="quick" hidden>Ride again</button>
 <div id="notes" aria-hidden="true"></div>
 <div id="bubble" aria-hidden="true"></div>
 <div id="banner" role="status"></div>
 
 <main id="menu" data-screen="home">
   <section id="home" class="hall">
-    <header class="top"><h1>Kamote<span>Rider</span></h1><span class="chip">Best <b data-best>0</b></span><span class="chip coin"><b data-coins>0</b></span><button class="gear" data-go="settings" aria-label="Settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.4"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M18.7 5.3l-2.1 2.1M7.4 16.6l-2.1 2.1"/></svg></button></header>
+    <header class="top"><h1>Kamote<span>Rider</span></h1><span class="chip">Best <b data-best>0</b></span><button class="ranks" data-go="board"><svg viewBox="0 0 24 24"><path d="M3 21v-8h5v8M9.500 21V6h5v15M16 21V10h5v11"/></svg><span>Leaderboard</span></button><span class="chip coin"><b data-coins>0</b></span><button class="gear" data-go="settings" aria-label="Settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.4"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M18.7 5.3l-2.1 2.1M7.4 16.6l-2.1 2.1"/></svg></button></header>
     <div class="plate"><small data-brand></small><h2 data-model></h2><p data-type></p><p id="news" role="status" hidden></p></div>
     <nav class="tiles">
       <button class="tile" data-go="garage"><span>Garage</span><img data-shot alt=""><i class="dot" hidden></i></button>
       <button class="tile" data-go="jobs"><span>Missions</span><b data-jobs></b><small>done today</small></button>
+      <button class="tile" data-do="land"><span>Start in</span><b id="land" aria-live="polite"></b></button>
+      <button class="tile" data-do="way"><span>Traffic</span><b id="way" aria-live="polite"></b></button>
       <button class="tile" data-go="how"><span>How to play</span><svg viewBox="0 0 48 30"><rect x="3" y="4" width="42" height="22" rx="11"/><path d="M11 15 17 11v8ZM37 15 31 11v8Z" class="f"/><circle cx="24" cy="15" r="3.4" class="f"/></svg></button>
       <button class="tile main" data-do="ride"><span>Ride</span></button>
     </nav>
@@ -85,17 +100,23 @@
   </section>
   <section id="jobs" class="panel">
     <header><button data-go="back" aria-label="Back">&#9664;</button><h2>Missions</h2><span class="coin"><b data-coins>0</b></span></header>
-    <div class="scroll"><p>Three new ones every day. Finish all three for 150 extra coins.</p><ul class="jobs"></ul></div>
+    <div class="scroll"><p>Finish all three for 150 extra coins. Three new ones come with your next ride, and every day.</p><ul class="jobs"></ul></div>
     <button class="main" data-do="ride">Ride</button>
+  </section>
+  <section id="board" class="panel">
+    <header><button data-go="back" aria-label="Back">&#9664;</button><h2>Leaderboard</h2></header>
+    <form id="join"><label for="nick">Your name on the leaderboard</label><div><input id="nick" maxlength="16" autocomplete="nickname" enterkeyhint="done" spellcheck="false"><button>Save</button></div><small id="joined"></small></form>
+    <div class="pair two" role="tablist"><button role="tab" data-board="today">Today</button><button role="tab" data-board="ever">All time</button></div>
+    <div class="scroll"><p id="boardsays" role="status"></p><ol id="ranks"></ol></div>
   </section>
   <section id="how" class="panel">
     <header><button data-go="back" aria-label="Back">&#9664;</button><h2>How to play</h2></header>
     <div class="scroll">
       <p>Run the red light, then stay ahead of the police and wreck whatever follows you.</p>
-      <dl class="keys"><dt><b>A</b><b>D</b> or <b>&larr;</b><b>&rarr;</b></dt><dd>Steer</dd><dt><b>Space</b></dt><dd>Nitro</dd><dt><b>W</b></dt><dd>Wheelie, backflip in the air</dd><dt><b>S</b></dt><dd>Brake</dd><dt><b>F</b> or click</dt><dd>Shoot</dd><dt><b>E</b></dt><dd>Kick</dd><dt><b>R</b></dt><dd>Steal a motorcycle next to you</dd><dt><b>G</b></dt><dd>Grenade</dd><dt><b>T</b></dt><dd>Freeze time</dd><dt><b>N</b></dt><dd>Nuke</dd><dt><b>C</b> <b>P</b></dt><dd>View, pause</dd></dl>
+      <dl class="keys"><dt><b>A</b><b>D</b> or <b>&larr;</b><b>&rarr;</b></dt><dd>Steer</dd><dt><b>Space</b></dt><dd>Nitro</dd><dt><b>W</b></dt><dd>Wheelie, backflip in the air</dd><dt><b>S</b></dt><dd>Brake</dd><dt><b>F</b> or click</dt><dd>Shoot, or kick without a weapon</dd><dt><b>E</b></dt><dd>Kick. In the air or on the back wheel: tricks</dd><dt><b>R</b></dt><dd>Steal a motorcycle next to you</dd><dt><b>G</b></dt><dd>Grenade</dd><dt><b>T</b></dt><dd>Freeze time</dd><dt><b>N</b></dt><dd>Nuke</dd><dt><b>C</b> <b>P</b></dt><dd>View, pause</dd></dl>
       <dl class="thumbs"><dt>Left thumb</dt><dd>Steers. Choose joystick, arrows or slider in Settings.</dd><dt>Right thumb</dt><dd>Nitro in the corner, everything else around it</dd><dt>Auto fire</dt><dd>Your gun shoots at police by itself. Turn it off in Settings.</dd><dt>Fire</dt><dd>Shoots whenever you hold it</dd></dl>
-      <dl><dt>Sharp turns</dt><dd>The small map shows them. You do the leaning: hold left or right into the bend to bank. Without banking the bike only loses speed. Brake when the map turns red.</dd><dt>Banking</dt><dd>Hold the lean in a fast bend and your slipper drags on the road. That fills your nitro. Close to the red and white kerb pays most.</dd><dt>Glowing rings</dt><dd>Weapons</dd><dt>Ramps</dt><dd>Hold Wheelie in the air to flip, let go to land</dd><dt>Pink kamote</dt><dd>2 coins each</dd><dt>Kamote mode</dt><dd>Ride well to fill the pink bar. When it is full, nothing can hurt you for 7 seconds and you smash right through everything.</dd><dt>Roadblocks</dt><dd>One lane is always open. A ramp takes you over.</dd><dt>Spikes</dt><dd>They leave you with a flat tyre for a moment. Jump or steer around.</dd><dt>Steal</dt><dd>Get close to another motorcycle, even a police one</dd><dt>Stars</dt><dd>Each one adds 20% to your points</dd><dt>Wrong side</dt><dd>Double score</dd><dt>Slow with police beside you</dt><dd>Busted</dd></dl>
-      <p>Voices made with ElevenLabs.</p>
+      <dl><dt>Sharp turns</dt><dd>The small map shows them. You do the leaning: hold left or right into the bend to bank. Without banking the bike only loses speed. Brake when the map turns red.</dd><dt>Banking</dt><dd>Hold the lean in a fast bend and your slipper drags on the road. That fills your nitro. Close to the red and white kerb pays most.</dd><dt>Kicking</dt><dd>You start with only your feet. A yellow ring marks the officer you can reach. Kick them into cars, rails or each other. When the ring flashes red they are about to ram you: kick right then for a counter, which pays most.</dd><dt>Weapons</dt><dd>Four good kicks earn one. The glowing rings on the road are weapons too. They do not last long.</dd><dt>Combo</dt><dd>Close passes, kicks and tricks fill your nitro and build a combo. A long combo makes the bike faster. Getting hit ends it, and riding safely lets it melt away.</dd><dt>Ramps</dt><dd>Hold Wheelie in the air to flip, let go to land</dd><dt>Tricks</dt><dd>In the air, or during a wheelie, Kick becomes Trick: Superman, then no hands, then a handstand. Steer for a can-can, brake to stand on the seat. Hold it longer for more points, but let go before you land.</dd><dt>Goals</dt><dd>Every stretch between two checkpoints is different and has a goal at the top of the screen. Reaching it pays points, coins and a full nitro.</dd><dt>Powers</dt><dd>Three signs hang in every checkpoint. Ride through the one you want. It stays for the whole ride, and the same one counts up to three times.</dd><dt>Checkpoints</dt><dd>Every gate pays more than the last. Reach it fast or without a hit for a bonus. After a crash you can go on from the last one: once for free, then for coins.</dd><dt>One-way or two-way</dt><dd>Two-way traffic is harder, but riding on the wrong side counts double.</dd><dt>Pink kamote</dt><dd>2 coins each</dd><dt>Kamote mode</dt><dd>Ride well to fill the pink bar. When it is full, nothing can hurt you for 7 seconds and you smash right through everything.</dd><dt>Roadblocks</dt><dd>One lane is always open. A ramp takes you over.</dd><dt>Spikes</dt><dd>They leave you with a flat tyre for a moment. Jump or steer around.</dd><dt>Steal</dt><dd>Get close to another motorcycle, even a police one</dd><dt>Stars</dt><dd>Each one adds 20% to your points</dd><dt>Wrong side</dt><dd>Double score</dd><dt>Slow with police beside you</dt><dd>Busted</dd></dl>
+      <details><summary>Credits</summary><p>Voices and sound effects made with ElevenLabs. Motorcycles from mint.gg (CC0). Font: Archivo, copyright 2020 The Archivo Project Authors, SIL Open Font License 1.1.</p><p>People: Microsoft Rocketbox, copyright (c) 2020 Microsoft. three.js, copyright 2010-2026 three.js authors. Both under the MIT License:</p><p>Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the &quot;Software&quot;), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:</p><p>The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.</p><p>THE SOFTWARE IS PROVIDED &quot;AS IS&quot;, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.</p></details>
     </div>
   </section>
   <section id="settings" class="panel">
@@ -123,13 +144,15 @@
   <section id="paused" class="panel mid">
     <h2>Paused</h2><p>The police are waiting for you.</p><ul class="jobs"></ul>
     <button class="main" data-do="resume">Keep riding</button>
-    <div class="pair"><button data-go="settings">Settings</button><button data-do="quit">End ride</button></div>
+    <div class="pair"><button data-do="ride">Restart</button><button data-go="settings">Settings</button><button data-do="quit">End ride</button></div>
   </section>
   <section id="result" class="panel mid">
     <h2 id="title"></h2><p id="text"></p>
     <div id="final"><div><small>Score</small><b id="fscore">0</b></div><div><small>Coins</small><b id="fcoins" class="coin">0</b></div></div>
+    <button id="place" data-go="board"></button>
     <dl id="rows"></dl>
     <ul class="jobs"></ul>
+    <button id="goon" class="goon" data-do="goon" hidden></button>
     <button class="main" data-do="ride">Ride again</button>
     <div class="pair"><button id="again" data-do="replay">Crash replay</button><button data-go="garage">Garage<i class="dot" hidden></i></button><button data-do="home">Menu</button></div>
   </section>

@@ -3,11 +3,14 @@ import * as THREE from 'three';
 import { noise } from './textures.js';
 import { seeded } from './sim.js';
 import { SUN0 as SUN } from './look.js';
-import { LANDS, GAP, START } from './lands.js';
+import { LANDS, GAP, START, FIRST } from './lands.js';
 
-// Per land: sea on the left, how high the hills are (46 to 105 m), colours of low ground, high ground and bare rock
+// Per land: sea (1 on the left, 2 all around), how high the hills are (46 to 105 m), colours of low ground, high ground and bare rock
 const GREEN = [[0.23, 0.33, 0.085], [0.10, 0.19, 0.055], [0.25, 0.205, 0.16]];
 const SHAPE = {
+  usa: [0, 0.25, [0.36, 0.34, 0.14], [0.3, 0.24, 0.12], [0.42, 0.27, 0.19]], russia: [0, 0.35, [0.82, 0.87, 0.96], [0.72, 0.79, 0.92], [0.3, 0.33, 0.4]], china: [0, 0.95, [0.2, 0.33, 0.12], [0.1, 0.24, 0.1], [0.32, 0.33, 0.28]], egypt: [0, 0.2, [0.78, 0.56, 0.3], [0.74, 0.5, 0.26], [0.6, 0.4, 0.22]],
+  alien: [0, 0.8, [0.27, 0.13, 0.42], [0.18, 0.08, 0.33], [0.2, 0.32, 0.4]], heaven: [0, 0.2, [0.9, 0.92, 1], [0.86, 0.86, 0.98], [1, 0.9, 0.72]], hell: [0, 1, [0.13, 0.045, 0.04], [0.09, 0.03, 0.035], [0.34, 0.07, 0.03]], rainbow: [0, 0.4, [0.36, 0.78, 0.45], [0.7, 0.55, 0.9], [0.95, 0.6, 0.78]],
+  ocean: [2, 0, ...GREEN],
   highway: [0, 0, ...GREEN], sea: [1, 0, ...GREEN], mountain: [0, 1, ...GREEN],
   jungle: [0, 0.75, [0.10, 0.23, 0.045], [0.045, 0.13, 0.03], [0.17, 0.18, 0.11]], desert: [0, -0.35, [0.66, 0.42, 0.18], [0.56, 0.34, 0.14], [0.5, 0.3, 0.14]],
   snow: [0, 1, [0.80, 0.86, 0.95], [0.72, 0.80, 0.92], [0.27, 0.28, 0.33]], canyon: [0, 0.9, [0.46, 0.21, 0.10], [0.40, 0.17, 0.08], [0.46, 0.18, 0.08]],
@@ -79,16 +82,17 @@ export class Country {
       bends(s);
       s.uniforms.hillMap = { value: land().map };
       const list = LANDS.map((n) => SHAPE[n]), v = (k) => ({ value: list.map((q) => new THREE.Vector3(...q[k])) });
+      s.uniforms.firstLand = FIRST;
       s.uniforms.lie = { value: list.map((q) => new THREE.Vector2(q[0], q[1])) }; s.uniforms.lowC = v(2); s.uniforms.highC = v(3); s.uniforms.rockC = v(4);
       s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>
-        uniform sampler2D hillMap; varying vec3 vLand, vLowC, vHighC, vRockC; varying float vTall;
+        uniform float firstLand; uniform sampler2D hillMap; varying vec3 vLand, vLowC, vHighC, vRockC; varying float vTall;
         uniform vec2 lie[${LANDS.length}]; uniform vec3 lowC[${LANDS.length}], highC[${LANDS.length}], rockC[${LANDS.length}];`)
         .replace('#include <begin_vertex>', `
         vec3 transformed = position; vec4 W = modelMatrix * vec4(position, 1.);
         float part = max(0., -W.z - ${START}.) / ${GAP}., here = fract(part) * ${GAP}.; // which land this is, the same count as in lands.js
-        int no = int(mod(part, ${LANDS.length}.));
+        int no = int(mod(part + firstLand, ${LANDS.length}.));
         float much = smoothstep(40., 170., here) * smoothstep(${GAP + 0}., ${GAP - 110}., here);
-        float sea = W.x < 0. ? lie[no].x * much : 0., high = lie[no].y * much;
+        float sea = W.x < 0. || lie[no].x > 1.5 ? min(1., lie[no].x) * much : 0., high = lie[no].y * much;
         vLowC = mix(vec3(.23, .33, .085), lowC[no], much); vHighC = mix(vec3(.10, .19, .055), highC[no], much); vRockC = mix(vec3(.25, .205, .16), rockC[no], much);
         vTall = smoothstep(46., 190., abs(W.x)) * mix(46., 105., high) * (1. - sea);
         vLand = W.xyz;

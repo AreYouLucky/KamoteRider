@@ -1,0 +1,6 @@
+Start-end seconds of each spoken line. Lines are 1.5 s apart.
+rider-7.mp3
+0.00-4.90 Hala! Nasa ibang planeta na tayo! Do you speak Tagalog?
+6.40-10.09 Teka, langit na ba 'to? Patay na ba ako?!
+11.59-14.65 Ang init! Parang EDSA pag tanghali!
+16.15-20.95 Wow, rainbow road! Bawal ang sad dito!

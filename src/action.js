@@ -127,6 +127,10 @@ export class Wreckage {
     this.tracers = Array.from({ length: 8 }, () => ({ t: 0 }));
     for (let i = 0; i < 8; i++) this.lines.setMatrixAt(i, HIDE);
     scene.add(this.lines);
+    // Lightning from the staff: a crooked line that jumps about for a moment
+    this.bolts = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), unbent(new THREE.MeshBasicMaterial({ color: new THREE.Color('#6fe6ff').multiplyScalar(4), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })), 36);
+    this.bolts.frustumCulled = this.bolts.visible = false; this.bolt = { t: 0, way: [], vz: 0 };
+    scene.add(this.bolts);
     this.cloud = new Sprites(scene, 70, 2);
     this.cloudAge = 99;
   }
@@ -152,7 +156,28 @@ export class Wreckage {
   // A bullet is a short streak that flies over. vz: both ends move along with the ride
   tracer(from, to, vz = 0) { const l = this.tracers.reduce((a, b) => (b.t < a.t ? b : a)); l.far = from.distanceTo(to); l.t = l.T = Math.min(0.16, Math.max(0.05, l.far / 240)); l.vz = vz; (l.a ||= new THREE.Vector3()).copy(from); (l.b ||= new THREE.Vector3()).copy(to); }
 
+  // way: places as the rules count them, the first one is the end of the staff
+  zap(way, v) { this.bolt = { t: 0.2, way, v }; }
+  drawBolt(dt) {
+    const b = this.bolt, m = this.bolts; m.visible = b.t > 0;
+    if (b.t <= 0) return;
+    b.t -= dt; b.way[0].d += b.v * dt;
+    const A = new THREE.Vector3(), B = new THREE.Vector3(); let n = 0;
+    for (let k = 0; k + 1 < b.way.length && n < 36; k++) {
+      const p = b.way[k], q = b.way[k + 1];
+      onRoad(A, p.x, p.y, p.d);
+      for (let i = 1; i <= 9 && n < 36; i++, n++) {
+        const f = i / 9, j = i < 9 ? 0.55 : 0, r = () => (Math.random() - 0.5) * 2 * j;
+        onRoad(B, p.x + (q.x - p.x) * f + r(), p.y + (q.y - p.y) * f + r(), p.d + (q.d - p.d) * f + r());
+        const w = (0.05 + Math.random() * 0.05) * Math.min(1, b.t * 9), L = A.distanceTo(B); M.lookAt(A, B, UP); Q.setFromRotationMatrix(M); m.setMatrixAt(n, M.compose(P.copy(A).lerp(B, 0.5), Q, S.set(w, w, L))); A.copy(B);
+      }
+    }
+    for (; n < 36; n++) m.setMatrixAt(n, HIDE);
+    S.set(1, 1, 1); m.instanceMatrix.needsUpdate = true;
+  }
+
   update(dt, scale, haze, riderZ, wave, smoke) {
+    this.drawBolt(dt);
     for (const [kind, k] of this.kinds.entries()) {
       k.bits.forEach((b, i) => {
         if (b.life <= 0) { if (!b.gone) { k.mesh.setMatrixAt(i, HIDE); b.gone = true; } return; }

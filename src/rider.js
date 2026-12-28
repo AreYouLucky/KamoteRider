@@ -136,6 +136,8 @@ const THICK = { hipR: 0.1, hipL: 0.1, shR: 0.07, shL: 0.07, neck: 0.09, head: 0.
 
 const springs = () => ({ draw: new Spring(0, 700, 48), drawL: new Spring(0, 700, 48), kickBack: new Spring(0, 520, 26), shove: new Spring(0, 150, 15), brace: new Spring(0, 120, 20), pitch: new Spring(0, 90, 13), side: new Spring(0, 70, 12), rise: new Spring(0, 110, 13), turn: new Spring(0, 120, 17), look: new Spring(0, 90, 15), nod: new Spring(0, 120, 16), foot: new Spring(1, 60, 14), hands: new Spring(0, 60, 11), throwing: new Spring(0, 200, 24) });
 
+const HEAVY = new Set(['bazooka', 'rocket', 'katyusha', 'fireworks', 'halo', 'candy', 'bangus']); // carried on the shoulder
+
 export class Rider {
   constructor(look, gear, guns) {
     rough = 2; const simpleHard = hard(look, gear); rough = 1;
@@ -221,11 +223,18 @@ export class Rider {
     const hq = new THREE.Quaternion().setFromEuler(e.set(-0.1 + bend * 0.45 - pitch * 0.35, -twist * 0.2 - up * side * 0.18, -sway * 0.6 + up * side * 0.3, 'YXZ'));
     const cq = new THREE.Quaternion().setFromEuler(e.set(-0.33 + bend - pitch + breath + up * 0.12 - brace * 0.3 + shove * 0.7, -twist - hand * shove * 0.55, -(o.lean || 0) * 0.28 - sway * 0.9 + up * side * 0.34 + brace * hand * 0.17, 'YXZ'));
     const wq = hq.clone().slerp(cq, 0.45);
+    // Tricks: the whole body leaves the seat, only what the trick needs keeps hold of the bike
+    const tk = o.trick ? ease(o.trickF) : 0, T = o.trick, ts = o.trickSide || 1, bar0 = v(0, F[3], F[4]);
+    if (tk) {
+      const [at, a, b, roll] = { superman: [v(0, F[3] + 0.18, F[4] + 1.12), -1.52, -1.5, 0], nohands: [v(0, F[0] + 0.06, F[1]), 0.12, 0.2, 0], handstand: [v(0, F[3] + 0.97, F[4] + 0.12), -3.0, -2.95, 0], stand: [v(0, F[0] + 0.8, F[1] - 0.05), -0.1, 0.02, 0], cancan: [v(ts * 0.2, F[0] + 0.14, F[1] - 0.04), 0.05, -0.15, -ts * 0.22] }[T];
+      hips.lerp(at, tk); hq.slerp(Q1.setFromEuler(e.set(a, 0, roll, 'YXZ')), tk); cq.slerp(Q1.setFromEuler(e.set(b, 0, roll * 0.5, 'YXZ')), tk); wq.copy(hq).slerp(cq, 0.45);
+    }
     const waist = v(0, WAIST, 0).applyQuaternion(hq).add(hips), neckP = NECK.clone().applyQuaternion(cq).add(waist);
     this.set(B.hips, hips, hq); this.set(B.waist, waist, wq); this.set(B.chest, waist, cq);
     // The head stays level while the bike leans
     const nod = s.nod.to(-0.05 + kick * 0.6 + tuck * -0.35 + pitch * -0.35 - brace * 0.1, dt);
     const headQ = q.setFromEuler(e.set(nod, -gaze, -(o.lean || 0) * 0.62 + Math.sin(t * 2.3) * 0.012 - brace * hand * 0.13, 'YXZ')).clone();
+    if (tk && (T === 'superman' || T === 'handstand')) headQ.slerp(Q1.setFromEuler(e.set(T === 'superman' ? -0.55 : -2.2, 0, 0)), tk);
     this.set(B.head, neckP, headQ);
     J.neck.copy(neckP); J.head.set(0, 0.18, -0.01).applyQuaternion(headQ).add(neckP);
 
@@ -237,7 +246,7 @@ export class Rider {
       const bar = v(k * F[2], F[3], F[4]), palm = v(0, -1, 0.25).normalize(), u = dir(-k * 0.12, 0.05 - 0.2, -1);
       let grip = bar, pole = v(k * 0.75, -0.72, 0.3 + air * 0.4);
       if (drawn[n] > 0.01 || (k > 0 && toss)) {
-        const f = ease(drawn[n]), heavy = o.gun === 'bazooka' || o.gun === 'rocket';
+        const f = ease(drawn[n]), heavy = HEAVY.has(o.gun);
         if (toss && k > 0) { // overarm throw
           const a = this.throwAge, w = ease(a / 0.13), g = ease((a - 0.13) / 0.12), b = ease((a - 0.32) / 0.18);
           const wind = v(0.3, 0.16, 0.3).applyQuaternion(cq).add(from), go = v(0.02, 0.1, -0.5).applyQuaternion(cq).add(from);
@@ -254,13 +263,17 @@ export class Rider {
           line.addScaledVector(UP, kick * (heavy ? 0.3 : 1.1)).normalize();
           arm.addScaledVector(UP, kick * 0.7).normalize();
           const right = v().crossVectors(line, UP).normalize();
-          const target = heavy ? from.clone().addScaledVector(line, 0.27 - kick * 0.12).addScaledVector(right, 0.1 * k).addScaledVector(UP, -0.06) : from.clone().addScaledVector(arm, (o.gun === 'smg' ? 0.56 : 0.608) - Math.max(0, kick) * 0.35).addScaledVector(UP, 0.03);
+          const target = heavy ? from.clone().addScaledVector(line, 0.27 - kick * 0.12).addScaledVector(right, 0.1 * k).addScaledVector(UP, -0.06) : from.clone().addScaledVector(arm, (o.gun === 'smg' || o.gun === 'shotgun' ? 0.56 : 0.608) - Math.max(0, kick) * 0.35).addScaledVector(UP, 0.03);
           grip = bar.clone().lerp(target, f);
           grip.addScaledVector(v(0.2 * k, 0.02, 0.05), Math.sin(f * Math.PI) * 0.5); // out and round the mirror
           u.lerp(line, f).normalize(); palm.lerp(right.clone().multiplyScalar(-k), f).normalize();
           pole.lerp(v(0.35 * k, -1, 0.15), f);
         }
       }
+      if (tk && (T === 'nohands' || T === 'stand') && drawn[n] < 0.3) { // arms out wide
+        const up = T === 'stand' ? 0.06 : 0.3, out = v(k * 0.52, up + Math.sin(t * 7 + k) * 0.02, T === 'stand' ? -0.05 : 0.12).add(from);
+        grip = grip.clone().lerp(out, tk); u.lerp(dir(k, up, 0), tk).normalize(); palm.lerp(v(0, -1, 0), tk).normalize(); pole.lerp(v(0, -0.4, 1), tk);
+      } else if (tk && T === 'handstand') pole.lerp(v(k * 0.5, 0, 1), tk);
       if (hands > 0.01) { const h = v(k * 0.33, 0.33 + Math.sin(t * 3 + k) * 0.015, -0.12).applyQuaternion(cq).add(from); grip = grip.clone().lerp(h, ease(hands)); u.lerp(dir(k * 0.15, 1, 0), ease(hands)).normalize(); palm.lerp(v(0, 0, -1), ease(hands)).normalize(); pole.lerp(v(k, -0.4, 0), ease(hands)); }
       const hq2 = facing(u, palm), wristGoal = grip.clone().sub(GRIP.clone().applyQuaternion(hq2)), el = J[`el${n}`], ha = J[`ha${n}`];
       this.reach(B[`arm${n}`], B[`fore${n}`], from, wristGoal, UPPER, FORE, pole, el, ha);
@@ -279,6 +292,13 @@ export class Rider {
         toes.lerp(dir(k * 0.35, 0.1, -1), f).normalize(); sole.lerp(o.down, f).normalize(); pole.lerp(v(k * 1.1, 0.75, -0.75), f);
       }
       if (tuck) { goal.y += 0.05; }
+      if (tk) {
+        const wave = Math.sin(t * 9 + k * 1.6) * 0.03;
+        if (T === 'superman') { goal.lerp(v(k * 0.17, hips.y + 0.06 + wave, hips.z + 0.86), tk); toes.lerp(dir(k * 0.1, -0.12, 1), tk).normalize(); sole.lerp(v(0, 1, 0.1), tk).normalize(); pole.lerp(v(k * 0.2, -1, 0), tk); }
+        else if (T === 'handstand') { goal.lerp(v(k * (0.12 + wave), hips.y + 0.84, hips.z + 0.1), tk); toes.lerp(dir(0, 1, 0.35), tk).normalize(); sole.lerp(v(0, 0.35, -1), tk).normalize(); pole.lerp(v(0, 0, 1), tk); }
+        else if (T === 'stand') { goal.lerp(v(k * 0.1, F[0] + 0.03, F[1] - 0.12 - k * 0.12), tk); toes.lerp(dir(k * 0.2, 0, -1), tk).normalize(); pole.lerp(v(k * 0.5, 0.1, -1), tk); }
+        else if (T === 'cancan' && k !== ts) { goal.lerp(v(ts * 0.86, F[0] + 0.34 + wave, F[1] - 0.42), tk); goal.y += Math.sin(tk * Math.PI) * 0.18; toes.lerp(dir(ts, 0.6, -0.3), tk).normalize(); sole.lerp(v(ts * 0.6, -0.8, 0), tk).normalize(); pole.lerp(v(ts * 0.3, 1, -0.4), tk); }
+      }
       if (k === side && up > 0.01) {
         const at = o.kickAt || T1.set(side * 1.2, 0.85, 0), way = v().subVectors(at, from); way.y = clamp(way.y, -0.18, 0.12); way.z = clamp(way.z, -0.75, 0.45); way.x = side * Math.max(0.8, Math.abs(way.x)); way.normalize();
         const cocked = v(k * 0.27, 0.86, -0.2), far = from.clone().addScaledVector(way, 0.835);
@@ -306,9 +326,9 @@ export class Rider {
       } else { g.quaternion.setFromEuler(e.set(0, 1.45, 0.85, 'ZYX')).premultiply(cq); g.position.set(-0.03, 0.13, k === 'smg' ? 0.15 : 0.12).applyQuaternion(cq).add(waist); }
     }
     const gun = this.guns[o.gun];
-    if (gun) this.muzzleAt.set(0, 0.09, { pistol: -0.27, smg: -0.52, bazooka: -0.82, rocket: -0.62 }[o.gun]).applyQuaternion(gun.quaternion).add(gun.position);
+    if (gun) this.muzzleAt.set(0, 0.09, { pistol: -0.27, smg: -0.52, bazooka: -0.82, rocket: -0.62, shotgun: -0.72, katyusha: -0.72, fireworks: -0.56, staff: -0.66, raygun: -0.5, halo: -0.6, trident: -0.9, candy: -0.6, bangus: -0.85 }[o.gun]).applyQuaternion(gun.quaternion).add(gun.position);
   }
-  recoil(gun) { this.s.kickBack.v += { pistol: 11, smg: 4.2 + Math.random() * 2, bazooka: 13, rocket: 9 }[gun] || 5; this.s.shove.v += { pistol: 2.2, smg: 0.9, bazooka: 7, rocket: 4.5 }[gun] || 1; }
+  recoil(gun) { this.s.kickBack.v += { pistol: 11, smg: 4.2 + Math.random() * 2, bazooka: 13, rocket: 9, shotgun: 15, katyusha: 11, fireworks: 7, staff: 5, raygun: 5, halo: 8, trident: 9, candy: 12, bangus: 11 }[gun] || 5; this.s.shove.v += { pistol: 2.2, smg: 0.9, bazooka: 7, rocket: 4.5, shotgun: 5, katyusha: 6, fireworks: 3.5, staff: 1.6, raygun: 1.4, halo: 3, trident: 3.5, candy: 4.5, bangus: 4.5 }[gun] || 1; }
 
   // ---------- Falling ----------
   // The joints become loose points held together by sticks

@@ -11,16 +11,17 @@ function ripples() {
   t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true;
   return t;
 }
-let shared;
-// One 40 m piece. shore = where the dry sand ends, on the left of the road
-export function seaMesh(shore, length) {
+const kinds = new Map(); // one material for each distance of the shore
+// One 40 m piece. shore = where the dry sand ends. side: -1 left of the road, 1 right of it
+export function seaMesh(shore, length, side = -1) {
   const xs = [0, 1.2, 2.4, 3.7, 5, 6.5, 8, 10, 12, 14.5, 17, 20, 23.5, 27.5, 32, 37, 43, 50, 60, 75, 100, 150, 230, 390], rows = 20, pos = [], idx = [];
-  for (let j = 0; j <= rows; j++) for (const x of xs) pos.push(-shore - x, 0, length / 2 - j / rows * length);
-  for (let j = 0; j < rows; j++) for (let i = 0; i < xs.length - 1; i++) { const a = j * xs.length + i, c = a + xs.length; idx.push(a, c, a + 1, a + 1, c, c + 1); }
+  for (let j = 0; j <= rows; j++) for (const x of xs) pos.push(side * (shore + x), 0, length / 2 - j / rows * length);
+  for (let j = 0; j < rows; j++) for (let i = 0; i < xs.length - 1; i++) { const a = j * xs.length + i, c = a + xs.length; idx.push(...(side < 0 ? [a, c, a + 1, a + 1, c, c + 1] : [a, a + 1, c, a + 1, c + 1, c])); }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx);
-  if (!shared) {
-    const m = (shared = new THREE.MeshBasicMaterial()), bends = m.onBeforeCompile;
+  if (!kinds.has(shore)) {
+    const m = new THREE.MeshBasicMaterial(), bends = m.onBeforeCompile;
+    kinds.set(shore, m); m.customProgramCacheKey = () => `sea${shore}`;
     m.onBeforeCompile = (s) => {
       bends(s);
       Object.assign(s.uniforms, { seaTime: breeze.time, gust: breeze.wind, sunColor, sky: skyNow, ripple: { value: ripples() } });
@@ -33,7 +34,7 @@ export function seaMesh(shore, length) {
         }`)
         .replace('#include <begin_vertex>', `
         vec3 W = (modelMatrix * vec4(position, 1.)).xyz, move = vec3(0.); vec2 lean = vec2(0.);
-        float out1 = -W.x - ${shore.toFixed(2)}, big = smoothstep(1., 26., out1) * (.65 + gust * .75);
+        float out1 = abs(W.x) - ${shore.toFixed(2)}, big = smoothstep(1., 26., out1) * (.65 + gust * .75);
         roll(vec2(.96, .28), 17., .30, W.xz, move, lean); roll(vec2(.8, -.6), 9.5, .15, W.xz, move, lean);
         roll(vec2(.55, .835), 5.6, .075, W.xz, move, lean); roll(vec2(1., 0.), 31., .26, W.xz, move, lean);
         move *= big; lean *= big;
@@ -69,7 +70,7 @@ export function seaMesh(shore, length) {
         #include <opaque_fragment>`);
     };
   }
-  const mesh = new THREE.Mesh(g, shared);
+  const mesh = new THREE.Mesh(g, kinds.get(shore));
   mesh.frustumCulled = false;
   return mesh;
 }

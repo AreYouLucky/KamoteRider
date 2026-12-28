@@ -90,3 +90,94 @@ export const mecha = () => {
 };
 
 export const barrel = () => new Shape().as('paint').rod(0.42, 1.05, '#c4201a', 0, 0.54, 0, 0, 0, 0, 22).rod(0.44, 0.06, '#e9e6df', 0, 0.36, 0, 0, 0, 0, 22).rod(0.44, 0.06, '#e9e6df', 0, 0.76, 0, 0, 0, 0, 22).as('steel').rod(0.4, 0.03, '#3a3d44', 0, 1.08, 0, 0, 0, 0, 22).lamp(0.16, 0.14, 0.16, '#ff3a1c', 0, 1.18, 0, 8, 2.4).build();
+
+// ---------- Animals of the countries. All face -z and walk on four legs, like the carabao ----------
+function legs(g, list, y, up, low, foot, skin, hoof) {
+  for (const [x, z, k = 1] of list) swing(g, (q) => q.as('leather').limb([0, 0.08, 0], [0, -y * 0.48, 0.02], up * k, low * 1.2, skin).limb([0, -y * 0.48, 0.02], [0, -y + 0.1, 0], low * 1.2, low, skin).rod(foot, 0.12, hoof, 0, -y + 0.06, -0.02), x, y, z);
+}
+export const bison = (coat = '#5a3a22', mane = '#2e1c12', horn = '#cbbd9c', more) => {
+  const s = new Shape();
+  s.as('leather').loft([{ z: -1.1, w: 0.3, a: 0.72, b: 1.62, e: 2.2 }, { z: -0.7, w: 0.5, a: 0.55, b: 1.98, e: 2.1 }, { z: -0.25, w: 0.52, a: 0.56, b: 1.92, e: 2.1 }, { z: 0.35, w: 0.45, a: 0.66, b: 1.56, e: 2.2 }, { z: 0.95, w: 0.4, a: 0.7, b: 1.42, e: 2.3 }, { z: 1.25, w: 0.16, a: 0.9, b: 1.28, e: 2.2 }], coat);
+  s.as('cloth').loft([{ z: -1.2, w: 0.26, a: 0.6, b: 1.55, e: 2 }, { z: -0.85, w: 0.52, a: 0.45, b: 1.95, e: 2 }, { z: -0.35, w: 0.55, a: 0.6, b: 2.02, e: 2 }, { z: -0.05, w: 0.4, a: 0.9, b: 1.8, e: 2 }], mane);
+  s.loft([{ z: -1.95, w: 0.13, a: 0.62, b: 0.86, e: 2.4 }, { z: -1.75, w: 0.2, a: 0.58, b: 1.08, e: 2.3 }, { z: -1.4, w: 0.3, a: 0.6, b: 1.42, e: 2.2 }, { z: -1.05, w: 0.3, a: 0.7, b: 1.5, e: 2.2 }], mane).limb([0, 0.72, -1.5], [0, 0.3, -1.42], 0.16, 0.03, mane);
+  s.as('leather').ball(0.12, '#17110d', 0, 0.76, -1.95, 1.1, 0.8, 0.5);
+  for (const k of [-1, 1]) s.as('plastic').limb([k * 0.24, 1.34, -1.35], [k * 0.46, 1.4, -1.38], 0.075, 0.05, horn).limb([k * 0.46, 1.4, -1.38], [k * 0.45, 1.66, -1.36], 0.05, 0.012, horn).ball(0.035, '#0b0b0d', k * 0.25, 1.06, -1.6).as('leather');
+  s.limb([0, 1.24, 1.22], [0.05, 0.75, 1.4], 0.03, 0.02, coat).ball(0.06, mane, 0.05, 0.68, 1.41, 0.8, 1.6, 0.8);
+  more?.(s);
+  const g = s.build();
+  legs(g, [[-0.28, -0.72, 1.1], [0.28, -0.72, 1.1], [-0.27, 0.9], [0.27, 0.9]], 0.82, 0.17, 0.07, 0.085, mane, '#120d0a');
+  return ground(g, 1.3, 3);
+};
+export const bear = () => {
+  const s = new Shape(), fur = '#6b4326', dark = '#43291a', nose = '#a87a4e';
+  s.as('cloth').loft([{ z: -0.95, w: 0.28, a: 0.62, b: 1.24, e: 2.1 }, { z: -0.6, w: 0.47, a: 0.46, b: 1.46, e: 2 }, { z: -0.1, w: 0.52, a: 0.4, b: 1.38, e: 2 }, { z: 0.5, w: 0.55, a: 0.4, b: 1.42, e: 2 }, { z: 0.95, w: 0.42, a: 0.55, b: 1.3, e: 2 }, { z: 1.12, w: 0.15, a: 0.8, b: 1.12, e: 2 }], fur);
+  s.ball(0.33, fur, 0, 1.2, -1.2, 1, 0.92, 1.05).loft([{ z: -1.68, w: 0.09, a: 1.0, b: 1.18, e: 2.2 }, { z: -1.4, w: 0.16, a: 0.96, b: 1.27, e: 2.2 }], nose).ball(0.055, '#0d0b0a', 0, 1.17, -1.69, 1.2, 0.8, 0.7).ball(0.09, dark, 0, 0.98, 1.14);
+  for (const k of [-1, 1]) s.ball(0.11, dark, k * 0.24, 1.47, -1.14, 1, 1, 0.5).as('plastic').ball(0.034, '#0b0b0d', k * 0.14, 1.28, -1.49).as('cloth');
+  // A proper Russian bear wears a hat
+  s.rod(0.29, 0.14, '#8e8a86', 0, 1.5, -1.16, 0, 0, 0, 14).rod(0.24, 0.2, '#6d6a68', 0, 1.62, -1.16, 0, 0, 0, 14).as('paint').ball(0.055, '#e3170f', 0, 1.56, -1.44, 1, 1, 0.5);
+  const g = s.build();
+  legs(g, [[-0.31, -0.62, 1.1], [0.31, -0.62, 1.1], [-0.32, 0.72, 1.2], [0.32, 0.72, 1.2]], 0.68, 0.19, 0.12, 0.15, dark, '#1c120c');
+  return ground(g, 1.3, 2.6);
+};
+export const panda = (white = '#f1efe8', black = '#1b1a1d', more) => {
+  const s = new Shape();
+  s.as('cloth').loft([{ z: -0.8, w: 0.3, a: 0.5, b: 1.12, e: 2 }, { z: -0.45, w: 0.48, a: 0.34, b: 1.28, e: 2 }, { z: -0.28, w: 0.51, a: 0.32, b: 1.3, e: 2 }], black).loft([{ z: -0.3, w: 0.51, a: 0.32, b: 1.3, e: 2 }, { z: 0.3, w: 0.56, a: 0.3, b: 1.3, e: 2 }, { z: 0.75, w: 0.46, a: 0.4, b: 1.18, e: 2 }, { z: 0.98, w: 0.16, a: 0.62, b: 0.95, e: 2 }], white);
+  s.ball(0.39, white, 0, 1.22, -1.0, 1.06, 0.95, 0.95).ball(0.17, white, 0, 1.08, -1.34, 1.05, 0.75, 0.8).ball(0.055, black, 0, 1.13, -1.49, 1.3, 0.8, 0.6);
+  for (const k of [-1, 1]) s.ball(0.14, black, k * 0.29, 1.55, -0.95, 1, 1, 0.55).ball(0.1, black, k * 0.16, 1.27, -1.33, 0.85, 1.2, 0.5).as('plastic').ball(0.03, '#fff', k * 0.15, 1.29, -1.385).as('cloth');
+  if (more) more(s); else s.as('paint').limb([0.02, 0.98, -1.38], [0.62, 1.12, -1.5], 0.035, 0.03, '#86ad48'); // bamboo in its mouth
+  const g = s.build();
+  legs(g, [[-0.3, -0.5, 1.1], [0.3, -0.5, 1.1], [-0.33, 0.62, 1.15], [0.33, 0.62, 1.15]], 0.56, 0.18, 0.13, 0.15, black, black);
+  return ground(g, 1.2, 2.4);
+};
+export const camel = () => {
+  const s = new Shape(), fur = '#c8955a', dark = '#8a5f34', red = '#b5291f', gold = '#f0b83a';
+  s.as('cloth').loft([{ z: -0.95, w: 0.2, a: 1.2, b: 1.66, e: 2.1 }, { z: -0.6, w: 0.35, a: 1.05, b: 1.82, e: 2 }, { z: 0, w: 0.4, a: 1.05, b: 1.88, e: 2 }, { z: 0.6, w: 0.36, a: 1.15, b: 1.82, e: 2 }, { z: 0.95, w: 0.16, a: 1.32, b: 1.66, e: 2 }], fur).ball(0.4, fur, 0, 1.95, 0.05, 0.75, 1.05, 1.05);
+  for (const [a, b, r, q] of [[[0, 1.5, -0.85], [0, 1.36, -1.3], 0.23, 0.17], [[0, 1.36, -1.3], [0, 1.75, -1.62], 0.17, 0.14], [[0, 1.75, -1.62], [0, 2.3, -1.66], 0.14, 0.13]]) s.limb(a, b, r, q, fur);
+  s.loft([{ z: -2.2, w: 0.08, a: 2.18, b: 2.34, e: 2.3 }, { z: -2.0, w: 0.12, a: 2.17, b: 2.42, e: 2.2 }, { z: -1.68, w: 0.15, a: 2.2, b: 2.5, e: 2.2 }, { z: -1.52, w: 0.08, a: 2.28, b: 2.42, e: 2.2 }], fur).ball(0.05, dark, 0, 2.27, -2.2, 1.3, 0.8, 0.5);
+  for (const k of [-1, 1]) s.limb([k * 0.1, 2.48, -1.6], [k * 0.17, 2.62, -1.55], 0.045, 0.02, dark).as('plastic').ball(0.03, '#0b0b0d', k * 0.135, 2.4, -1.84).as('cloth');
+  // Blanket with tassels, and a halter
+  s.loft([{ z: -0.42, w: 0.42, a: 1.25, b: 1.98, e: 2 }, { z: 0.05, w: 0.45, a: 1.22, b: 2.36, e: 2 }, { z: 0.52, w: 0.42, a: 1.27, b: 1.98, e: 2 }], red);
+  for (const k of [-1, 1]) for (let i = 0; i < 6; i++) s.limb([k * 0.41, 1.4, -0.35 + i * 0.16], [k * 0.42, 1.14, -0.35 + i * 0.16], 0.03, 0.018, gold);
+  s.as('paint').rod(0.155, 0.05, red, 0, 2.33, -1.95, Math.PI / 2, 0, 0, 14).as('cloth').limb([0, 1.58, 0.94], [0.03, 1.05, 1.1], 0.03, 0.02, fur).ball(0.05, dark, 0.03, 1, 1.1, 0.8, 1.5, 0.8);
+  const g = s.build();
+  legs(g, [[-0.2, -0.62], [0.2, -0.62], [-0.22, 0.66], [0.22, 0.66]], 1.24, 0.13, 0.06, 0.095, fur, dark);
+  return ground(g, 1.1, 2.8);
+};
+
+// ---------- And those of the other dimensions ----------
+export const mooncow = () => panda('#8fe8a0', '#6a3fa8', (s) => {
+  for (const k of [-1, 1]) s.as('cloth').limb([k * 0.16, 1.5, -1.05], [k * 0.34, 2.1, -1.2], 0.035, 0.02, '#6a3fa8').add(new THREE.SphereGeometry(0.1, 10, 8), '#ffe25c', k * 0.34, 2.14, -1.2, 0, 0, 0, 3);
+  s.as('plastic').ball(0.15, '#fff', 0, 1.42, -1.32).ball(0.075, '#1b1030', 0, 1.42, -1.45); // the third eye
+  for (let i = 0; i < 7; i++) s.add(new THREE.SphereGeometry(0.09, 8, 6), '#c8ff5c', Math.sin(i * 2.4) * 0.42, 1.12 + (i % 2) * 0.1, -0.3 + i * 0.17, 0, 0, 0, 1.6);
+});
+export const angelbull = () => bison('#f6f1e6', '#e8d9b0', '#ffc94a', (s) => {
+  s.as('chrome').add(new THREE.TorusGeometry(0.34, 0.045, 8, 26).rotateX(1.35), '#ffd45a', 0, 2.2, -1.35, 0, 0, 0, 2.4).as('cloth');
+  for (const k of [-1, 1]) for (let i = 0; i < 6; i++) { const l = 1.5 - i * 0.15, a = 0.85 - i * 0.24; s.add(new THREE.SphereGeometry(1, 10, 6).scale(l / 2, 0.13, 0.05).translate(l / 2, 0, 0), i % 2 ? '#ffffff' : '#e6ebfa', k * 0.35, 1.75 - i * 0.05, -0.25 + i * 0.08, 0, k > 0 ? -0.5 : Math.PI + 0.5, k * a); }
+});
+export const demonbull = () => bison('#8a1a16', '#1c0b0c', '#2a1214', (s) => {
+  for (const k of [-1, 1]) s.as('plastic').limb([k * 0.44, 1.6, -1.36], [k * 0.62, 2.2, -1.5], 0.07, 0.012, '#2a1214').add(new THREE.SphereGeometry(0.06, 10, 8), '#ffb52e', k * 0.24, 1.1, -1.63, 0, 0, 0, 7);
+  for (let i = 0; i < 7; i++) { const h = 0.55 - Math.abs(2.5 - i) * 0.07; s.add(new THREE.ConeGeometry(0.13, h, 7).translate(0, h / 2, 0), i % 2 ? '#ff6a14' : '#ffb52e', 0, 1.95 - Math.max(0, i - 2) * 0.1, -1 + i * 0.3, 0.35, 0, 0, 3.4); } // a burning back
+});
+export const unicorn = () => {
+  const s = new Shape(), coat = '#fdf8ff', hoof = '#ffc94a', hair = ['#ff4d5e', '#ff9a2e', '#ffe14a', '#52d66a', '#3fa8ff', '#a45cff'];
+  s.as('cloth').loft([{ z: -0.95, w: 0.2, a: 0.95, b: 1.45, e: 2.1 }, { z: -0.6, w: 0.33, a: 0.82, b: 1.52, e: 2 }, { z: 0, w: 0.35, a: 0.8, b: 1.44, e: 2 }, { z: 0.6, w: 0.37, a: 0.86, b: 1.5, e: 2 }, { z: 0.95, w: 0.18, a: 1.05, b: 1.42, e: 2 }], coat);
+  s.limb([0, 1.28, -0.75], [0, 1.95, -1.25], 0.27, 0.16, coat).loft([{ z: -1.85, w: 0.1, a: 1.62, b: 1.82, e: 2.3 }, { z: -1.6, w: 0.12, a: 1.62, b: 1.98, e: 2.2 }, { z: -1.25, w: 0.17, a: 1.72, b: 2.14, e: 2.1 }, { z: -1.1, w: 0.1, a: 1.85, b: 2.1, e: 2.1 }], coat);
+  s.as('chrome').limb([0, 2.12, -1.4], [0, 2.85, -1.75], 0.065, 0.008, '#ffd45a').as('cloth');
+  for (const k of [-1, 1]) s.limb([k * 0.09, 2.1, -1.22], [k * 0.13, 2.32, -1.2], 0.05, 0.015, coat).as('plastic').ball(0.035, '#1b1030', k * 0.145, 1.93, -1.45).as('cloth');
+  for (let i = 0; i < 6; i++) { const f = i / 5; s.limb([0, 2.18 - f * 0.75, -1.18 + f * 0.45], [((i % 2) - 0.5) * 0.4, 1.95 - f * 0.8, -0.95 + f * 0.5], 0.1, 0.03, hair[i]).limb([0, 1.38, 0.95], [(i - 2.5) * 0.07, 0.62 + (i % 2) * 0.1, 1.35 + (i % 3) * 0.06], 0.07, 0.03, hair[i]); }
+  const g = s.build();
+  legs(g, [[-0.19, -0.6], [0.19, -0.6], [-0.2, 0.68], [0.2, 0.68]], 0.98, 0.12, 0.06, 0.09, coat, hoof);
+  return ground(g, 1, 2.6);
+};
+export const crab = () => { // as big as a car and in a hurry, sideways
+  const s = new Shape(), red = '#e8452a', pale = '#ffb48a';
+  s.as('paint').ball(0.62, red, 0, 0.62, 0, 1.35, 0.55, 0.95).ball(0.6, pale, 0, 0.52, 0, 1.25, 0.42, 0.9);
+  for (let i = 0; i < 9; i++) s.ball(0.07, '#ffd0a8', Math.sin(i * 2.4) * 0.5, 0.86 - Math.abs(Math.sin(i * 2.4)) * 0.1, Math.cos(i * 2.4) * 0.32);
+  for (const k of [-1, 1]) {
+    s.limb([k * 0.2, 0.8, -0.42], [k * 0.26, 1.15, -0.5], 0.05, 0.045, red).as('plastic').ball(0.12, '#fff', k * 0.26, 1.2, -0.52).ball(0.06, '#101014', k * 0.26, 1.21, -0.63).as('paint');
+    s.limb([k * 0.7, 0.62, -0.35], [k * 1.15, 0.8, -0.75], 0.13, 0.11, red).ball(0.3, red, k * 1.15, 0.95, -1.0, 0.8, 0.75, 1.2).limb([k * 1.05, 1.0, -1.2], [k * 0.95, 1.05, -1.62], 0.14, 0.03, red).limb([k * 1.27, 0.95, -1.2], [k * 1.2, 0.98, -1.6], 0.1, 0.03, pale);
+  }
+  const g = s.build();
+  for (const k of [-1, 1]) for (let i = 0; i < 2; i++) swing(g, (q) => { for (const e of [0, 0.34]) q.as('paint').limb([0, 0, e], [k * 0.5, 0.16, e * 1.5], 0.07, 0.06, red).limb([k * 0.5, 0.16, e * 1.5], [k * 0.78, -0.55, e * 1.9], 0.06, 0.02, red); }, k * 0.68, 0.56, -0.2 + i * 0.3);
+  return ground(g, 2, 2);
+};

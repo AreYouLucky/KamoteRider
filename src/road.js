@@ -15,6 +15,9 @@ const MAP = {
   city: [['corner', 'corner', 'chicane'], [45, 90]], jungle: [['esses', 'bend', 'sweeper', 'corner'], [40, 90]], desert: [['sweeper', 'fast', 'bend', 'corner'], [70, 150]],
   sea: [['sweeper', 'esses', 'bend'], [50, 110]], snow: [['bend', 'esses', 'sweeper'], [50, 100]], highway: [['fast', 'sweeper', 'chicane', 'bend'], [70, 150]],
   canyon: [['esses', 'corner', 'chicane', 'hairpin'], [35, 75]], base: [['corner', 'chicane', 'bend'], [50, 90]], mud: [['bend', 'corner', 'esses'], [45, 95]],
+  usa: [['fast', 'sweeper', 'corner', 'chicane'], [70, 140]], russia: [['bend', 'sweeper', 'corner'], [55, 110]], china: [['esses', 'hairpin', 'bend', 'chicane'], [40, 85]], egypt: [['sweeper', 'corner', 'bend', 'fast'], [60, 120]],
+  alien: [['sweeper', 'esses', 'corner', 'fast'], [60, 120]], heaven: [['sweeper', 'fast', 'esses'], [70, 130]], hell: [['corner', 'chicane', 'hairpin', 'esses'], [45, 95]], rainbow: [['esses', 'sweeper', 'bend', 'fast'], [55, 110]],
+  ocean: [['sweeper', 'fast', 'sweeper', 'bend'], [70, 130]],
   mountain: [['hairpin', 'esses', 'hairpin', 'bend'], [40, 80]],
 };
 const MOST = 1.45; // the road never turns further than this from its first direction (83 degrees), so it cannot cross itself

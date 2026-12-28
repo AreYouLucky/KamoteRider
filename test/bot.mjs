@@ -4,7 +4,7 @@ import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { Sim, STAGES } from '../src/sim.js';
 
-function bot(sim, skill) {
+export function bot(sim, skill) {
   const p = sim.p;
   let best = 0, bestCost = Infinity;
   for (let x = -7.6; x <= 7.7; x += 0.4) {
@@ -91,6 +91,7 @@ const profiles = {
     if (a.score !== b.score || a.p.d !== b.p.d || a.over !== b.over) throw new Error('a replay goes differently');
     console.log(`replay of ${a.time.toFixed(0)} s is the same ride, worked out in ${Date.now() - t} ms`);
   },
+  kicker() { run('late bot, feet only', (s) => ({ ...bot(s, 0.8), kick: !!s.kickable && s.rndBot !== s.kickable.id && !!(s.rndBot = s.kickable.id) })); },
   late() { run('late bot', (s) => bot(s, 0.8)); },
   good() {
     run('good bot without weapons', (s) => bot(s, 1.6));
@@ -98,7 +99,7 @@ const profiles = {
 };
 
 // With a name: play that one. Without: play all of them side by side.
-if (process.argv[2]) profiles[process.argv[2]]();
+if (!process.argv[1]?.endsWith("bot.mjs")) {} else if (process.argv[2]) profiles[process.argv[2]]();
 else {
   const codes = await Promise.all(Object.keys(profiles).map((name) => new Promise((done) => {
     spawn(process.execPath, [fileURLToPath(import.meta.url), name], { stdio: 'inherit' }).on('exit', done);

@@ -1,4 +1,5 @@
 import './style.css';
+import { at, breathe, pace, finish as loaded } from './load.js';
 import './menu.css';
 import { stage, fill, buzz } from './stage.js';
 import { Sim, STAGES } from './sim.js';
@@ -6,6 +7,8 @@ import { View } from './view.js';
 import { Sound } from './audio.js';
 import { Input } from './input.js';
 import { GUNS } from './arms.js';
+import { PERK } from './perks.js';
+import { Online, WHY } from './online.js';
 import { Missions } from './missions.js';
 import { Replay } from './replay.js';
 import { Voice } from './voice.js';
@@ -13,6 +16,7 @@ import { RIDES } from './extra.js';
 import { Garage as Shop, BIKES, PARTS, PAINTS, PAINT_COST } from './garage.js';
 import { shoot } from './shots.js';
 import { Turns } from './turns.js';
+import { WORLDS } from './lands.js';
 
 const $ = (id) => document.getElementById(id);
 const touch = matchMedia('(pointer: coarse)').matches;
@@ -21,13 +25,16 @@ const query = new URLSearchParams(location.search);
 const startStage = Math.min(6, Math.max(0, +query.get('wave') || 0)); // ?wave=4 starts at the tanks
 
 await Promise.all(['italic 900 40px Archivo', '900 40px Archivo'].map((f) => document.fonts.load(f))).catch(() => {}); // the shop signs are painted with it
+at(0.3); await breathe();
 const view = new View($('game'), touch);
+at(0.4); await breathe();
 const sound = new Sound();
 const input = new Input($('pads'), $('game'));
 const best = {
   get() { try { return +localStorage.getItem('kamote-rider-best-5') || 0; } catch { return this.v || 0; } },
   set(v) { this.v = v; try { localStorage.setItem('kamote-rider-best-5', v); } catch { /* private window: keep it for this visit */ } },
 };
+const far = { get() { try { return +localStorage.getItem('kamote-rider-far') || 0; } catch { return this.v || 0; } }, set(v) { this.v = v; try { localStorage.setItem('kamote-rider-far', v); } catch { /* this visit only */ } } }; // metres of the longest ride
 const num = (n) => Math.floor(n).toLocaleString('en-US');
 
 let store = null;
@@ -37,9 +44,11 @@ const missions = new Missions(store);
 const voice = new Voice($('bubble'), sound);
 const replay = new Replay(view, sound, $('film'));
 const turns = new Turns($('turns'));
-const idle = () => new Sim(Date.now() & 0xffff, startStage, garage.up, garage.ride);
+const idle = () => new Sim(Date.now() & 0xffff, startStage, garage.up, garage.ride, garage.land, garage.way);
 let sim = idle();
 let mode = 'menu'; // menu | ride | pause | end | replay
+let given = 0; // coins already paid for this ride, when it goes on from a checkpoint
+let hadJobs = [];
 let paid = 0; // coins from missions in this ride
 let endT = 0;
 view.setRider(garage.look);
@@ -72,16 +81,22 @@ $('cam').addEventListener('click', () => setView(!eyes));
 const ARMS = {
   smg: ['Machine gun', 'Hold F to shoot', 'Hold Fire to shoot'], bazooka: ['Bazooka', 'F fires. One hit, big hole.', 'Fire. One hit, big hole.'], rocket: ['Homing rockets', 'F fires. They find the target.', 'Fire. They find the target.'],
   grenade: ['Grenades', 'Throw with G', 'Throw with Bomb'], freeze: ['Time freeze', 'Press T when it gets hot', 'Tap Freeze when it gets hot'], nuke: ['Nuke', 'Press N. That is all.', 'Tap Nuke. That is all.'],
+  shotgun: ['Shotgun', 'F fires. Everybody in front feels it.', 'Fire. Everybody in front feels it.'], katyusha: ['Katyusha', 'F fires three rockets at once.', 'Fire three rockets at once.'], fireworks: ['Fireworks', 'F fires. Happy new year.', 'Fire. Happy new year.'], staff: ["Pharaoh's staff", 'F strikes. Lightning jumps from one to the next.', 'Fire. Lightning jumps from one to the next.'],
+  raygun: ['Ray gun', 'F zaps. The beam finds a second one.', 'Fire. The beam finds a second one.'], halo: ['Halos', 'F throws four. They find sinners by themselves.', 'Fire throws four. They find sinners by themselves.'], trident: ['Trident', 'F throws hellfire.', 'Fire throws hellfire.'], bangus: ['Bangus bazooka', 'F fires. Fresh fish, big boom.', 'Fire. Fresh fish, big boom.'], candy: ['Candy cannon', 'F fires. Sweets for everybody in front.', 'Fire. Sweets for everybody in front.'],
 };
 const ZONES = {
+  usa: ['USA', 'Mind the bison and the twister.'], russia: ['Russia', 'Ice on the road. Turn early.'], china: ['China', 'Firecrackers fall on the circles.'], egypt: ['Egypt', 'Stone balls roll at you. Steer around them.'],
+  alien: ['Alien planet', 'Low gravity. Jump and hold your tricks longer.'], heaven: ['Heaven', 'You float here. Mind the falling harps.'], hell: ['Hell', 'Lava burns. Fire falls on the red circles.'], ocean: ['Open sea', 'Sharks jump at the red circles. Ships fire too.'], rainbow: ['Rainbow land', 'Ride over the arrows for a boost.'],
   jungle: ['Coconut jungle', 'Fallen trees ahead. Jump or steer.'], desert: ['Desert', 'Deep sand slows you down.'], snow: ['Snow pass', 'Slippery. Turn early.'], canyon: ['Red canyon', 'Rocks fall on the red circles.'], mud: ['Muddy rice fields', 'Stay out of the deep mud.'],
   highway: ['Province road', 'Open road. Go fast.'], sea: ['Seaside', 'Sand, sun and sirens.'], mountain: ['Mountain road', 'Tight curves. Mind the rock.'], base: ['Secret military base', 'You should not be here. Take everything.'], city: ['Back in the city', 'Tight traffic. Squeeze through.'] };
+const LEG = { swarm: 'Police swarm', rush: 'Rush hour', ramps: 'Ramp run', rival: 'A rival', brakes: 'No brakes', blocks: 'Roadblocks', chase: 'Chopper chase', blitz: 'Shell rain' };
 const TROUBLE = {
   works: ['Road works', 'One lane is closed. There is a repair kit inside.'], roadblock: ['Roadblock', 'Find the open lane, or jump over it.'], gang: ['Rival gang', 'They want your road. Kick them off their bikes.'], riot: ['Street riot', 'Burning tyres. Take the open side.'],
   twister: ['Ipo-ipo', 'A twister. Ride into it if you dare.'], swat: ['SWAT van', 'It drops spikes on the road. Steer around them.'], rage: ['Galit si Manong', 'You scratched his jeepney. Do not let him ram you.'] };
 const BOSS_TIP = { mecha: 'Stay out of the red circles. Shoot it.', bigtruck: 'Dodge the barrels. Shoot it.', bigjeep: 'Dodge the rolling tyres. Shoot it.', gunship: 'Slip through the gap in the bullets. Shoot it.', dozer: 'Mind the blade and the rocks. Shoot it.' };
-const icons = [...$('waves').children];
-function banner(title, text, kind = '') {
+// News: one quiet line at the top. On a phone only a finished mission is worth it; the rest is heard and seen on the road.
+function banner(title, text, kind = '', must) {
+  if (touch && !must) return;
   const b = $('banner');
   b.className = '';
   void b.offsetWidth;
@@ -90,6 +105,7 @@ function banner(title, text, kind = '') {
   b.append(Object.assign(document.createElement('strong'), { textContent: title }), Object.assign(document.createElement('span'), { textContent: text }));
 }
 function note(text, x, y, big) {
+  if (touch && (!big || $('notes').childElementCount)) return;
   const n = Object.assign(document.createElement('div'), { className: big ? 'note big' : 'note', textContent: text });
   n.style.left = `${Math.min(stage.W - 90, Math.max(90, x))}px`;
   n.style.top = `${Math.min(stage.H * 0.8, Math.max(stage.H * 0.28, y))}px`;
@@ -99,11 +115,11 @@ function note(text, x, y, big) {
 
 function begin() {
   if (replay.playing) replay.stop();
-  const args = [(Math.random() * 1e9) | 0, startStage, { ...garage.up }, garage.ride];
+  const args = [(Math.random() * 1e9) | 0, startStage, { ...garage.up }, garage.ride, garage.land, garage.way];
   sim = new Sim(...args);
   replay.begin(...args);
   missions.begin();
-  paid = 0;
+  paid = given = 0; view.farthest = far.get();
   voice.quiet();
   view.reset();
   input.clear();
@@ -113,14 +129,13 @@ function begin() {
   menu.hidden = true;
   view.shop = false;
   back = 'home';
-  $('hud').hidden = false;
+  $('hud').hidden = false; $('quick').hidden = true; powers();
   $('notes').replaceChildren();
   $('banner').className = '';
-  icons.forEach((i) => (i.className = ''));
   document.body.classList.remove('frozen', 'mad');
   document.activeElement?.blur();
-  banner('Red light ahead', 'You are a kamote. Do not stop.');
-  voice.say('start', sim.p);
+  banner('Red light ahead', touch ? 'Do not stop. Kick when the button glows.' : 'Do not stop. E kicks the police beside you.');
+  voice.helmet = garage.up.head > 1; voice.begin();
 }
 
 // Menus: one screen at a time
@@ -129,7 +144,7 @@ let back = 'home';
 function show(screen) {
   const was = menu.dataset.screen;
   if (screen === 'back') screen = back;
-  else if (['garage', 'how', 'settings', 'jobs'].includes(screen)) back = was;
+  else if (['garage', 'how', 'settings', 'jobs', 'board'].includes(screen)) back = was;
   if ((screen === 'garage' || screen === 'home') && mode === 'end') { // away from the wreck, back to a whole bike
     sim = idle();
     view.reset();
@@ -145,14 +160,43 @@ function show(screen) {
   if (screen === 'garage') { picked = garage.ride; shelves(true); } else if (picked !== garage.ride) { picked = garage.ride; view.setRider(garage.look); }
   money();
   jobs();
+  if (screen === 'board') board();
   const first = menu.querySelector(`#${screen} .main`) || menu.querySelector(`#${screen} button`);
   first?.focus({ preventScroll: true });
 }
+// The leaderboard: read when its screen opens, written after a ride
+const online = new Online();
+let list = 'today', asked = 0, due = null; // due: a ride that is not handed in yet
+async function board() {
+  const mine = ++asked, now = () => mine === asked;
+  $('nick').value = online.name;
+  $('joined').textContent = online.joined ? 'Your best rides are sent under this name.' : 'Save a name to join. Until then nothing is sent.';
+  for (const b of document.querySelectorAll('[data-board]')) b.setAttribute('aria-selected', b.dataset.board === list);
+  $('ranks').replaceChildren(); $('boardsays').textContent = 'Loading…';
+  try {
+    if (due && online.joined) await handIn();
+    const rows = await online.top(list === 'today');
+    if (!now()) return;
+    $('boardsays').textContent = rows.length ? '' : list === 'today' ? 'Nobody has ridden today. Be the first.' : 'Nobody is here yet. Be the first.';
+    $('ranks').replaceChildren(...rows.map((r) => make('li', { className: r.me ? 'me' : '' }, make('i', { textContent: r.place }), make('span', { textContent: r.name }), make('small', { textContent: `${(r.metres / 1000).toFixed(1)} km` }), make('b', { textContent: num(r.score) }))));
+  } catch (e) { if (now()) $('boardsays').textContent = WHY[e.message] || WHY.refused; }
+}
+async function handIn() { const ride = due; due = null; try { return await online.send(ride); } catch (e) { due ||= ride; throw e; } }
+async function placed() { // the line on the result
+  const el = $('place'), ride = due;
+  el.textContent = online.joined ? 'Leaderboard' : 'Join the leaderboard';
+  if (!online.joined || !ride) return;
+  try { const p = await handIn(); if (mode === 'end' && (!due || due === ride)) el.textContent = `Your best today: number ${num(p.today)}. All time: number ${num(p.ever)}`; } catch { /* the button still leads to the board, which says why */ }
+}
+$('join').addEventListener('submit', (e) => { e.preventDefault(); if (online.join($('nick').value)) { $('nick').blur(); board(); } else $('joined').textContent = 'Use 2 to 16 letters or numbers.'; });
+for (const k of ['keydown', 'keyup']) $('nick').addEventListener(k, (e) => e.stopPropagation()); // letters are not game keys here
 function money() {
   for (const el of document.querySelectorAll('[data-coins]')) el.textContent = num(garage.coins);
   for (const el of document.querySelectorAll('[data-best]')) el.textContent = num(best.get());
   for (const el of document.querySelectorAll('.dot')) el.hidden = !garage.canBuy;
   const r = RIDES[garage.ride];
+  $('way').textContent = garage.way === 'one' ? 'One-way' : 'Two-way';
+  $('land').textContent = WORLDS[garage.land]?.name || 'Philippines';
   for (const [k, v] of [['brand', r.brand], ['model', r.model], ['type', r.type]]) for (const el of document.querySelectorAll(`[data-${k}]`)) el.textContent = v;
   for (const el of document.querySelectorAll('[data-shot]')) if (el.src !== shots[garage.ride]) el.src = shots[garage.ride];
 }
@@ -259,20 +303,43 @@ function pause(on) {
   }
 }
 
+// After a crash: once for free, then for coins, twice as much each time
+const goPrice = () => (sim.backs ? 100 * 2 ** (sim.backs - 1) : 0);
+function goOn() {
+  const price = goPrice();
+  if (!sim.over || !sim.saved || price > garage.coins) return;
+  if (price) garage.earn(-price);
+  if (replay.playing) replay.stop();
+  replay.add(0, { x: 0, y: 0, back: true });
+  sim.step(0, { x: 0, y: 0, back: true }); sim.events.length = 0;
+  replay.sim = null; replay.used = false;
+  if (!startStage) missions.jobs.forEach((j, i) => { if (!j.done) j.had = hadJobs[i]; });
+  view.reset(); input.clear(); sound.wake(); fill();
+  mode = 'ride'; menu.hidden = true; view.shop = false; back = 'home';
+  $('hud').hidden = false; $('notes').replaceChildren(); $('banner').className = '';
+  sound.handle({ type: 'goback' }, sim); voice.hear({ type: 'goback' }); document.activeElement?.blur();
+}
+
 function finish() {
-  mode = 'end';
+  mode = 'end'; $('quick').hidden = true;
+  hadJobs = missions.jobs.map((j) => j.had);
   missions.end();
   voice.quiet();
   const score = Math.floor(sim.score), old = best.get(), s = sim.stats, coins = Shop.earned(sim), record = score > old && !startStage;
-  if (!startStage) { garage.earn(coins); if (record) best.set(score); } // practice rides (?wave=) do not count
+  if (!startStage) { garage.earn(coins - given); given = coins; if (record) best.set(score); if (sim.p.d > far.get()) far.set(Math.floor(sim.p.d)); } // practice rides (?wave=) do not count
   $('hud').hidden = true;
   $('title').textContent = sim.over === 'busted' ? 'Busted' : sim.over ? 'Wrecked' : 'Ride over';
   $('text').textContent = record && old ? 'New best score!' : sim.over === 'busted' ? 'Too slow with police behind you.' : sim.over ? 'The bike is finished. The police are not.' : 'You went home early.';
   $('text').className = record && old ? 'good' : '';
   $('fscore').textContent = num(score);
   $('fcoins').textContent = `+${num(startStage ? 0 : coins + paid)}`;
+  const price = goPrice(), go = $('goon');
+  go.hidden = !sim.over || !sim.saved; go.disabled = price > garage.coins;
+  if (sim.saved) go.textContent = `Go on from checkpoint ${sim.saved.n}${price ? ` (${price} coins)` : ''}`;
   $('again').hidden = !sim.over || !replay.log.length;
-  const rows = [['Best', num(Math.max(old, startStage ? 0 : score))], ['Distance', `${(sim.p.d / 1000).toFixed(1)} km`], ['Police taken out', s.takedowns], ['Cars blown up', s.wrecked], ['Bikes stolen', s.stolen], ['Bosses beaten', s.bosses], ['Longest jump', `${Math.round(s.jump)} m`], ['Backflips', s.flips]];
+  const rows = [['Best', num(Math.max(old, startStage ? 0 : score))], ['Distance', `${(sim.p.d / 1000).toFixed(1)} km`], ['Checkpoints', s.gates], ['Goals', s.goals], ['Tricks', s.tricks], ['Police taken out', s.takedowns], ['Cars blown up', s.wrecked], ['Bikes stolen', s.stolen], ['Bosses beaten', s.bosses], ['Longest jump', `${Math.round(s.jump)} m`], ['Backflips', s.flips]];
+  due = !startStage && score > 0 ? { score, metres: Math.floor(sim.p.d), secs: Math.max(1, Math.ceil(sim.time)), ride: garage.ride } : null;
+  placed();
   $('rows').replaceChildren(...rows.flatMap(([k, v]) => [make('dt', { textContent: k }), make('dd', { textContent: v })]));
   show('result');
 }
@@ -280,13 +347,9 @@ function finish() {
 function onEvent(e) {
   view.handle(e, sim);
   sound.handle(e, sim);
-  voice.hear(e, sim);
+  voice.hear(e);
   buzz.feel(e, sim);
-  if (e.type === 'stage') {
-    const S = STAGES[e.stage - 1];
-    banner(S.name, S.tip, 'alert');
-    icons.forEach((el, i) => (el.className = i < e.stage - 1 ? 'past' : i === e.stage - 1 ? 'now' : ''));
-  } else if (e.type === 'score') {
+  if (e.type === 'score') {
     const at = view.toScreen(e.x, e.d);
     if (at.ok) note(`${e.label} +${num(e.points)}`, at.x, at.y, e.points >= 500);
   } else if (e.type === 'hit') {
@@ -295,16 +358,20 @@ function onEvent(e) {
     $('flash').className = 'on';
   } else if (e.type === 'arm') banner(ARMS[e.item][0], touch ? ARMS[e.item][2] : ARMS[e.item][1], 'gift');
   else if (e.type === 'zone') banner(...ZONES[e.zone], e.zone === 'base' ? 'alert' : '');
+  else if (e.type === 'leg') { if (LEG[e.kind]) banner(LEG[e.kind], sim.goal.text, 'alert'); }
+  else if (e.type === 'goal') banner('Goal reached', 'Full nitro and 20 coins.', 'gift');
+  else if (e.type === 'perk') { banner(PERK[e.kind][0], PERK[e.kind][1], 'gift'); powers(); }
   else if (e.type === 'boss') banner(e.name, BOSS_TIP[e.kind], 'alert boss');
   else if (e.type === 'trouble') { if (TROUBLE[e.kind]) banner(...TROUBLE[e.kind], 'alert'); }
   else if (e.type === 'mad') { document.body.classList.add('mad'); banner('Kamote mode', 'Nothing can hurt you. Smash everything.', 'gift'); }
   else if (e.type === 'madover') document.body.classList.remove('mad');
   else if (e.type === 'boxin') banner('They box you in', 'A police car cuts in front. Go around it.', 'alert');
   else if (e.type === 'flat') banner('Flat tyre', 'Hold on, it is hard to steer for a moment.', 'alert');
+  else if (e.type === 'earned') banner('Weapon ahead', 'You kicked for it.', 'gift');
   else if (e.type === 'bossdown') banner('Boss destroyed', 'It dropped the good stuff.', 'gift');
   else if (e.type === 'steal') banner(`Stolen: ${RIDES[e.kind].name}`, RIDES[e.kind].says, 'gift');
   else if (e.type === 'cargo') banner('Tank delivery', 'The chopper is bringing one. Shoot it down first.', 'alert');
-  else if (e.type === 'jump' && jumps++ < 3) banner('Airborne', touch ? 'Hold Wheelie for a backflip' : 'Hold W for a backflip');
+  else if (e.type === 'jump' && jumps++ < 3) banner('Airborne', touch ? 'Trick button for Superman, Wheelie for a backflip' : 'E for Superman, W for a backflip');
   else if (e.type === 'bank' && banks++ < 2) banner(e.line ? 'Perfect line' : 'Banking', 'Slipper on the road fills your nitro.', 'gift');
   else if (e.type === 'mob') banner('Angry mob', 'They throw molotovs. Shoot their cab.', 'alert');
   else if (e.type === 'freeze' || e.type === 'thaw') { document.body.classList.toggle('frozen', e.type === 'freeze'); $('banner').className = ''; }
@@ -312,11 +379,30 @@ function onEvent(e) {
   else if (e.type === 'over') {
     document.body.classList.remove('frozen', 'mad');
     mode = 'end';
-    endT = 1.9;
+    endT = 2.2;
+    clearTimeout(quickT); quickT = setTimeout(() => { if (mode === 'end' && endT > 0) $('quick').hidden = false; }, 600); // not under a thumb that is still kicking
   }
 }
 
+// The powers of this ride, as small signs
+let quickT = 0;
+function powers() {
+  $('perks').replaceChildren(...Object.entries(sim.perks).map(([k, n]) => { const el = make('i', { innerHTML: `<svg viewBox="0 0 24 24"><path d="${PERK[k][3]}"/></svg>`, title: PERK[k][0] }); el.style.color = PERK[k][2]; if (n > 1) el.append(make('b', { textContent: n })); return el; }));
+}
+// Crashed: straight into the next ride, without waiting for the result
+function quick() { if (mode !== 'end' || !(endT > 0)) return; endT = 0; finish(); begin(); }
+// Always something to go for: the goal of this stretch, then the own record, then the next gate
+function aim() {
+  const g = sim.goal, p = sim.p, rec = view.farthest - p.d;
+  if (g && !g.done && !g.broken) return [g.text, g.left !== undefined ? `${g.left.toFixed(1)} s` : g.kind === 'rival' ? `${Math.max(0, Math.round((sim.cops.find((c) => c.ace)?.d ?? p.d) - p.d))} m` : g.n > 1 ? `${g.now}/${g.n}` : ''];
+  if (rec > 0 && rec < 600) return ['To beat your best', `${Math.ceil(rec / 10) * 10} m`];
+  if (sim.stage && sim.gate) return [g?.done ? 'Goal reached. Checkpoint' : 'Checkpoint', `${Math.max(0, Math.ceil((sim.gate.d - p.d) / 10) * 10)} m`];
+  return ['Run the red light', ''];
+}
 let shown = {}, jumps = 0, banks = 0;
+const kickPad = $('pads').querySelector('[data-act=kick]');
+const firePad = $('pads').querySelector('[data-act=fire]');
+const nitroPad = $('pads').querySelector('[data-act=nitro]');
 function text(id, v) { if (shown[id] !== v) $(id).textContent = shown[id] = v; }
 function hud() {
   const p = sim.p;
@@ -340,14 +426,22 @@ function hud() {
     const at = view.toScreen(prey.o.x, prey.o.d, 2.6);
     $('steal').style.transform = `translate(${Math.min(stage.W - 120, Math.max(120, at.ok ? at.x : stage.W / 2)) | 0}px, ${Math.min(stage.H * 0.7, Math.max(stage.H * 0.3, at.ok ? at.y : stage.H)) | 0}px) translate(-50%, -100%)`;
   }
-  text('gun', GUNS[p.gun].name);
-  text('ammo', p.ammo === Infinity ? '' : String(p.ammo));
+  const bare = p.gun === 'none', prize = sim.kickable, now = !!prize && (prize.state === 'windup' || prize.state === 'ram');
+  text('gun', bare ? `Weapon in ${sim.need - sim.earned} kick${sim.need - sim.earned > 1 ? 's' : ''}` : GUNS[p.gun].name);
+  if (shown.bare !== bare) { shown.bare = bare; firePad.classList.toggle('none', bare); $('gun').parentElement.classList.toggle('none', bare); }
+  const cue = prize ? (now ? 'now' : 'ready') : ''; if (shown.cue !== cue) { shown.cue = cue; for (const el of [kickPad, $('kickrow')]) { el.classList.toggle('ready', cue === 'ready'); el.classList.toggle('now', cue === 'now'); } }
+  const [say, count] = aim(); text('aimtext', say); text('aimnow', count); $('aim').classList.toggle('done', !!sim.goal?.done);
+  const tier = Math.min(4, Math.floor(sim.mult / 2.4)); if (shown.tier !== tier) $('scorebox').dataset.tier = shown.tier = tier;
+  text('ammo', p.ammo === Infinity ? '' : String(p.ammo)); text('ammopad', p.ammo === Infinity ? '' : String(p.ammo)); $('ammopad').hidden = p.ammo === Infinity;
+  const fill = p.nitro.toFixed(2); if (shown.fill !== fill) nitroPad.style.setProperty('--fill', (shown.fill = fill));
+  $('ragerow').classList.toggle('none', !(p.mad > 0) && sim.rage < 0.03);
   for (const [id, n] of [['grenade', p.grenades], ['freeze', p.freezes], ['nuke', p.nukes]]) for (const el of document.querySelectorAll(`[data-n=${id}]`)) {
     if (el.dataset.v === String(n)) continue;
     el.dataset.v = n;
     el.querySelector('b').textContent = n;
     el.classList.toggle('none', !n);
   }
+  text('kickword', sim.canTrick || p.trick ? 'Trick' : 'Kick'); if (shown.trick !== !!p.trick) kickPad.classList.toggle('trick', (shown.trick = !!p.trick));
   const health = r.stolen ? Math.max(0, r.hp / RIDES[r.kind].hp) : p.armor / 100;
   $('ice').style.transform = `scaleX(${sim.frozen / 5})`;
   $('armor').style.transform = `scaleX(${health})`;
@@ -364,11 +458,6 @@ function hud() {
   }
   $('left').className = left > 1 ? 'on ram' : left ? 'on' : '';
   $('right').className = right > 1 ? 'on ram' : right ? 'on' : '';
-  // How far away the nearest police are
-  const near = sim.cops.reduce((m, c) => (c.civil || c.kind === 'mob' ? m : Math.min(m, Math.abs(c.d - p.d))), 99);
-  $('tail').hidden = near > 60 || p.bust >= 0.02;
-  text('tailm', `Police ${Math.max(1, Math.round(near / 2) * 2)} m`);
-  $('tail').classList.toggle('hot', near < 9);
   // Arrows along the bottom for police behind the camera
   const spots = $('behind').children;
   let n = 0;
@@ -380,6 +469,22 @@ function hud() {
     el.style.left = `${50 + (c.x - p.x) * 4.5}%`;
   }
   for (; n < spots.length; n++) spots[n].style.opacity = 0;
+}
+
+// The bike on the menu and in the garage turns with the finger or the mouse
+{
+  let from = null; // the empty space around the bike belongs to the menu, so the menu listens
+  menu.addEventListener('pointerdown', (e) => {
+    if (!['home', 'garage'].includes(menu.dataset.screen) || e.target.closest('button, header, .tiles, .shelf')) return;
+    from = { id: e.pointerId, x: stage.at(e.clientX, e.clientY)[0], t: performance.now() }; view.held = true; view.spinV = 0;
+  });
+  addEventListener('pointermove', (e) => {
+    if (from?.id !== e.pointerId) return;
+    const x = stage.at(e.clientX, e.clientY)[0], now = performance.now(), a = -(x - from.x) * 0.0105, dt = Math.max(0.008, (now - from.t) / 1000);
+    view.spin = (view.spin || 0) + a; view.spinV = (view.spinV || 0) * 0.6 + Math.max(-9, Math.min(9, a / dt)) * 0.4; view.rest = 0; from.x = x; from.t = now;
+  });
+  const off = (e) => { if (from?.id !== e.pointerId) return; if (performance.now() - from.t > 90) view.spinV = 0; from = null; view.held = false; };
+  addEventListener('pointerup', off); addEventListener('pointercancel', off);
 }
 
 const STEP = 1 / 60;
@@ -413,7 +518,7 @@ function frame(now) {
     bank = 0;
     if (!startStage) for (const j of missions.check(sim.stats)) {
       garage.earn(j.pay); paid += j.pay;
-      banner(j.goal ? 'Mission done' : j.text, `${j.goal ? `${j.text}: ` : ''}+${j.pay} coins`, 'gift');
+      banner(j.goal ? 'Mission done' : j.text, `${j.goal ? `${j.text}: ` : ''}+${j.pay} coins`, 'gift', true);
       sound.handle({ type: 'mission' }, sim);
     }
     hud();
@@ -457,17 +562,19 @@ async function saveVideo() {
   }
 }
 
-const DO = { replay: rerun, unplay, save: saveVideo, ride: begin, resume: () => pause(false), quit: finish, home: () => show('home') };
+const DO = { goon: goOn, way: () => { garage.nextWay(); sim = idle(); money(); }, land: () => { garage.nextLand(); sim = idle(); money(); }, replay: rerun, unplay, save: saveVideo, ride: begin, resume: () => pause(false), quit: finish, home: () => show('home') };
 menu.addEventListener('click', (e) => {
   const b = e.target.closest('button');
-  if (b?.dataset.tab) { tab = b.dataset.tab; shelves(true); }
+  if (b?.dataset.board) { list = b.dataset.board; board(); }
+  else if (b?.dataset.tab) { tab = b.dataset.tab; shelves(true); }
   else if (b?.dataset.step) pick(BIKES[(BIKES.indexOf(picked) + +b.dataset.step + BIKES.length) % BIKES.length]);
   else if (b?.id === 'deal') deal();
   else if (b?.dataset.go) show(b.dataset.go);
   else if (b?.dataset.do) DO[b.dataset.do]();
 });
 $('pause').addEventListener('click', () => pause(true));
-const toggleMute = () => { sound.mute(!sound.muted); $('mute').setAttribute('aria-pressed', !sound.muted); $('mute').lastElementChild.textContent = sound.muted ? 'Off' : 'On'; };
+$('quick').addEventListener('click', quick);
+const toggleMute = () => { sound.mute(!sound.muted); document.body.classList.toggle('silent', sound.muted); $('mute').setAttribute('aria-pressed', !sound.muted); $('mute').lastElementChild.textContent = sound.muted ? 'Off' : 'On'; };
 $('mute').addEventListener('click', toggleMute);
 function talk(on) {
   voice.on = on;
@@ -508,12 +615,19 @@ addEventListener('keydown', (e) => {
   if (e.repeat) return;
   if (e.code === 'KeyP' || e.code === 'Escape') { if (mode === 'replay') unplay(); else if (!menu.hidden && ['garage', 'how', 'settings', 'jobs'].includes(menu.dataset.screen)) show('back'); else pause(mode === 'ride'); }
   if (e.code === 'KeyM') toggleMute();
+  if ((e.code === 'Enter' || e.code === 'KeyR') && mode === 'end' && endT > 0) { e.preventDefault(); quick(); return; }
   if (e.code === 'KeyC') setView(!eyes);
   if ((e.code === 'Enter' || e.code === 'Space') && mode !== 'ride' && !menu.hidden && !(e.target instanceof HTMLButtonElement)) { e.preventDefault(); menu.querySelector(`#${menu.dataset.screen} .main`)?.click(); }
 });
 addEventListener('blur', () => pause(true));
 document.addEventListener('visibilitychange', () => document.hidden && pause(true));
 
-if (import.meta.env.DEV) window.game = { garage, missions, replay, voice, rerun, show, get sim() { return sim; }, view, begin, finish, onEvent, get mode() { return mode; }, set mode(v) { mode = v; }, hud };
+if (import.meta.env.DEV) window.game = { garage, missions, replay, voice, rerun, show, get sim() { return sim; }, view, begin, finish, onEvent, goOn, get mode() { return mode; }, set mode(v) { mode = v; }, hud };
 show('home');
+// Everything a ride needs is built, sent to the graphics chip and unpacked now, behind the loading screen
+const models = [...view.warm()];
+for (const [i, make] of models.entries()) { make(); at(0.4 + 0.35 * i / models.length); await pace(); }
+await Promise.all([sound.unpack((f) => at(0.75 + 0.1 * f)), breathe()]);
+await view.ready(sim, (f) => at(0.85 + 0.14 * f));
 requestAnimationFrame(frame);
+requestAnimationFrame(() => requestAnimationFrame(loaded));

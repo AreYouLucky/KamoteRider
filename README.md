@@ -14,7 +14,7 @@ A score-based 3D motorcycle game built with three.js. Weave through golden-hour 
 | Space or Shift | Nitro |
 | W / S | Wheelie and faster / brake |
 | F or left click | Shoot |
-| E | Kick |
+| E | Kick, or a trick in the air and on the back wheel |
 | G | Grenade |
 | T | Freeze time |
 | N | Nuke |
@@ -25,7 +25,7 @@ Points: a close pass pays more the faster you go, and double on the wrong side o
 
 Difficulty lives at the top of `src/sim.js`: `STAGES` (when each wave starts, speed, how many police), `COPS` (damage, driving skill, points).
 
-Graphics: the button on the start card switches between auto, best (glow, full sharpness, for strong graphics cards) and fast. All textures and models are made by the code, so there is nothing to license. Older versions are kept in `versions/`: version 1, version 2 with the rainy night, version 3 with the rider view, version 4 with the weather, version 5 with the weapons, version 6 with ramps and maps, version 7 with the street bike, garage and menu (code in `src-v5` to `src-v7`), version 8 with the new rider and wrecks (code in `src-v8`).
+Graphics: the button on the start card switches between auto, best (glow, full sharpness, for strong graphics cards) and fast. Streets, cars, textures and most models are made by the code. From others: motorcycles from mint.gg (CC0), people from Microsoft Rocketbox (MIT), font Archivo (OFL), voices and sound effects from ElevenLabs. The credits and the licence text are in the game under How to play and must stay there.
 
 Weather: `WEATHER` and `SKY` at the sky part of `src/city.js` set how each weather looks and when it comes.
 
@@ -33,8 +33,20 @@ Garage: `src/garage.js` holds prices (`COST`), upgrades (`PARTS`), paints and ho
 
 Rider: `src/rider.js` holds the body (made with the tools in `src/skin.js`), the poses (`pose`) and the fall (`letGo`, `tumble`). Wrecks: `src/wreck.js`. Fire and smoke: kind 3 in `src/fx.js`.
 
-Road and maps: `roadBend` and `LANDS` in `src/arms.js` set the curves and the order of the maps; `seaPiece`, `mountainPiece` and `basePiece` in `src/city.js` build them. Ramps: `stepJump` in `src/arms.js`. The rules use a straight road, the bend is only drawn (`BEND` in `src/look.js`).
+Road and maps: `src/road.js` lays out the bends and the order of the maps, `src/lands.js` names the worlds, `src/worlds.js` builds USA, Russia, China and Egypt, `src/dimensions.js` builds alien, heaven, hell and rainbow, `src/ocean.js` builds the open sea. Ramps: `stepJump` in `src/arms.js`.
+
+Tricks, checkpoints, how hard it gets (`hard`) and going on after a crash: `src/stunts.js`.
+
+Goals, a different stretch after every checkpoint, the powers in the gates and the rival: `src/legs.js` (rules, `LEGS` and `PERKS`) and `src/perks.js` (names, colours, signs). Checked by `test/legs.mjs`.
+
+Upload to Vercel: use this whole folder (Vercel finds Vite by itself and serves `dist`), or only the `dist` folder. `.vercelignore` keeps the raw models and recordings out.
 
 Weapons: `src/arms.js` holds the rules (`GUNS` for power and ammo, `DROPS` for how often each weapon appears), `src/action.js` draws people, debris and the nuke. On phones the gun fires at police by itself.
 
+Trouble: `src/trouble.js` holds the roadblocks, gang, riot, SWAT van, twister, angry jeepney and Kamote mode, `src/props.js` their models (see them in `test/props.html`). Bosses: `src/extra.js`.
+
+Sound: `src/audio.js` plays everything, `src/voice.js` holds the spoken lines and tita's phone call. Spoken lines are in `voices/set6`, effects in `voices/set3`; `node voices/cut.mjs <scratch folder>` (with the dev server running) cuts them into `src/clips.js`.
+
 Files: `look.js` film colours, haze, light through leaves, `shape.js` modelling kit, `textures.js` painted surfaces, `fx.js` smoke, glow and rain, `sim.js` rules, `view.js` drawing and camera, `models.js` vehicles, `cockpit.js` handlebars, dashboard and mirrors, `city.js` street, highway and sky, `audio.js` sound, `input.js` controls, `main.js` screens and score.
+
+Leaderboard: run `supabase/leaderboard.sql` once in the SQL editor of the Supabase project. Copy `.env.example` to `.env` and fill in `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY`; in Vercel set the same two under Environment Variables and deploy again after a change. `src/online.js` reads them. Never put a secret key in the game. Rows can be removed in the table `kamote_scores`.

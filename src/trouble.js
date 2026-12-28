@@ -39,8 +39,8 @@ export class Trouble extends Extra {
       if ((p.mad -= dt) <= 0) { p.mad = 0; p.inv = Math.max(p.inv, 1); this.emit('madover'); }
       return;
     }
-    this.rage = Math.max(0, this.rage - dt * 0.006);
-    if (this.rage < 1 || p.hop || this.ride.stolen) return;
+    if (this.rage < 1) { this.rage = Math.max(0, this.rage - dt * 0.006); return; } // full: it waits for the right moment
+    if (p.hop || this.ride.stolen) return;
     this.rage = 0; p.mad = MAD; p.nitro = 1; p.armor = Math.min(100, p.armor + 25);
     this.stats.mad++;
     this.emit('mad');
@@ -59,7 +59,7 @@ export class Trouble extends Extra {
     this.stepThings(w);
     this.stepTwister(w);
     this.stepSmall(w);
-    if (!this.stage || this.boss || (this.eventT -= w) > 0) return;
+    if (!this.stage || this.boss || (!this.leg && this.calm > 0) || ['blocks', 'ramps', 'rival', 'swarm', 'blitz'].includes(this.leg) || (this.eventT -= w) > 0) return;
     if (!this.bag.length) {
       this.bag = Object.keys(EVENTS).filter((k) => EVENTS[k] <= this.stage && k !== this.lastEvent);
       for (let i = this.bag.length - 1; i > 0; i--) { const j = Math.floor(this.rnd() * (i + 1)); [this.bag[i], this.bag[j]] = [this.bag[j], this.bag[i]]; }
@@ -68,7 +68,7 @@ export class Trouble extends Extra {
     if (!this[`start_${kind}`]()) { this.eventT = 0.4; this.bag.push(this.bag.shift()); return; }
     this.bag.shift();
     this.lastEvent = kind;
-    this.eventT = this.range(13, 19) / (1 + Math.max(0, this.stars - 2) * 0.08);
+    this.eventT = this.range(13, 19) / (1 + this.hard * 0.6 + Math.max(0, this.stars - 2) * 0.08);
     this.emit('trouble', { kind });
   }
 

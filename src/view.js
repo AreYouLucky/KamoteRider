@@ -6,7 +6,7 @@ import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPa
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { Garage, makePlayer, setDetail } from './models.js';
 import { FIT } from './bikes.js';
-import { City, REFLECTION, rush } from './city.js';
+import { City, REFLECTION, rush, oneWay } from './city.js';
 import { stage } from './stage.js';
 import { MotionBlur, EdgeBlur } from './blur.js';
 import { Cockpit } from './cockpit.js';
@@ -15,6 +15,8 @@ import { Crowd, Wreckage, Blaze } from './action.js';
 import { Tumble, Hulks, HALF } from './wreck.js';
 import { softDot, setAnisotropy } from './textures.js';
 import { onRoad, chord } from './look.js';
+import { PERK } from './perks.js';
+import { landOf, inCity, WORLDS } from './lands.js';
 import { twister } from './props.js';
 
 const MAX_BITS = 700;
@@ -87,7 +89,7 @@ class Bits {
 }
 const HOT = { heat: 1.1, drag: 1.4 };
 const FIRE = new THREE.Color('#ffc65a'), EMBER = new THREE.Color('#ff4a12'), SPARK = new THREE.Color('#ffe2a0');
-const DUST = new THREE.Color('#a39584'), SMOKE = new THREE.Color('#4a4648'), DARK = new THREE.Color('#121113'), SOOT = new THREE.Color('#2a2320'), FLASH = new THREE.Color('#ffe6b8');
+const FOAM = new THREE.Color('#e6f4f6'), DUST = new THREE.Color('#a39584'), SMOKE = new THREE.Color('#4a4648'), DARK = new THREE.Color('#121113'), SOOT = new THREE.Color('#2a2320'), FLASH = new THREE.Color('#ffe6b8');
 
 function weakGraphics() {
   const gl = document.createElement('canvas').getContext('webgl2');
@@ -97,6 +99,7 @@ function weakGraphics() {
   return !name || /intel|swiftshader|basic render|vega \d|radeon\(tm\) graphics/i.test(name);
 }
 
+const SPOT = new THREE.Vector3();
 export class View {
   constructor(canvas, touch) {
     this.touch = touch;
@@ -113,6 +116,7 @@ export class View {
     this.ratio = Math.min(devicePixelRatio, touch ? 1.5 : 1.75);
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(62, 1, 0.06, 700);
+    this.sharks = []; this.fish = [];
     this.city = new City(this.scene, this.renderer, light);
     this.garage = new Garage(this.scene);
     this.bits = new Bits(this.scene);
@@ -136,6 +140,7 @@ export class View {
     this.headlight = new THREE.SpotLight('#ffe9c4', 0, 60, 0.42, 0.75, 1.3);
     this.scene.add(this.headlight, this.headlight.target);
     this.twister = twister(); this.scene.add(this.twister);
+    this.mark = this.flat(new THREE.RingGeometry(0.86, 1, 40), '#ffc42e', 0.9, false); this.mark.visible = false; // under the officer a kick would reach
     this.splash = this.flat(new THREE.PlaneGeometry(1, 1), '#ffffff', 0.5); // police light thrown on the road
     this.spot = this.flat(new THREE.CircleGeometry(4.2, 32), '#bcd4ff', 0.55);
     this.beam = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 2.2, 1, 24, 1, true), new THREE.MeshBasicMaterial({ color: '#cfe2ff', transparent: true, opacity: 0.04, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false }));
@@ -157,6 +162,20 @@ export class View {
     m.renderOrder = 1;
     this.scene.add(m);
     return m;
+  }
+
+  // For the loading screen: build one of every model, then draw them all once, so that no wave starts with a stutter
+  *warm() { this.rows = []; for (const [kind, n] of this.garage.kinds()) yield () => { const m = this.garage.take(kind, n); m.visible = false; this.rows.push(m); }; }
+  async ready(sim, tell) {
+    const all = this.rows, show = (m) => { m.visible = true; m.position.set(0, 0, -sim.p.d - 26); };
+    this.render(sim, 1 / 60, true); // the street and the rider first
+    for (let i = 0; i < all.length; i += 9) {
+      const some = all.slice(i, i + 9);
+      for (const near of [true, false]) { for (const m of some) { show(m); m.userData.isNear = null; setDetail(m, near); } this.render(sim, 1 / 60, true); }
+      for (const m of some) this.garage.give(m);
+      tell?.(i / all.length); await new Promise((r) => setTimeout(r));
+    }
+    this.rows = null; this.reset();
   }
 
   resize() {
@@ -191,17 +210,22 @@ export class View {
   // Keep the frame rate: when frames come later than the screen wants them, give up glow, then sharpness, bit by bit.
   // If fewer pixels do not make it faster, something else is slow: then the sharpness comes back and stays.
   watchSpeed(dt) {
-    if (this.mode !== 'auto' || this.settled || dt > 0.09) return;
+    if (this.mode !== 'auto' || dt > 0.09) return;
+    if (this.settled) { // judged on one bad moment? Look again after a while, a few times
+      if (dt < 1 / 50) this.late = Math.max(0, (this.late || 0) - 2); else if ((this.late = (this.late || 0) + 1) > 300 && (this.looks = (this.looks || 0) + 1) < 4) { this.settled = false; this.late = this.slow = this.sum = 0; this.before = null; }
+      return;
+    }
     this.sum = (this.sum || 0) + dt;
     if (++this.slow < 45) return;
     const took = this.sum / this.slow, before = this.before;
     this.slow = this.sum = this.before = 0;
-    if (before && took > before.took * 0.94) { this.pixels = before.pixels; this.settled = true; } // no gain
+    const none = before && took > before.took * 0.94; // no gain. One measurement can be wrong, so go down once more before believing it
+    if (none && before.again) { this.pixels = before.pixels; this.settled = true; }
     else if (took < 1 / 55) return;
     else if (this.composer) { this.composer.dispose(); this.composer = null; }
     else if (this.pixels <= 3.6e5) { this.plain = true; return; } // the last thing to go: blur at the edges
     else {
-      this.before = { took, pixels: this.pixels };
+      this.before = none ? { ...before, again: true } : { took, pixels: this.pixels };
       this.pixels = Math.max(3.6e5, Math.min(this.pixels, stage.W * stage.H * this.ratio ** 2) * 0.72);
     }
     this.resize();
@@ -274,6 +298,7 @@ export class View {
       this.bits.boom(e.x, -e.d, e.size, -(e.v || 0), e.y ?? 1.2);
       this.wreckage.boom(e.x, e.y ?? 1, -e.d, e.size, -(e.v || 0));
       this.shake = Math.max(this.shake, e.size * 0.75 / (1 + Math.abs(e.d - p.d) / 14));
+      if (e.kind === 'fireworks' || e.kind === 'cracker') this.sparkle(e, e.kind === 'cracker' ? 26 : 70);
     } else if (e.type === 'smash') this.smash(e, p);
     else if (e.type === 'mad') { this.shake = Math.max(this.shake, 0.5); for (let i = 0; i < 34; i++) { const a = i / 34 * 6.3; this.bits.add(p.x, 0.9, -p.d, Math.cos(a) * 9, 1 + Math.random() * 6, -p.v + Math.sin(a) * 9, 0.4, 0.7, FIRE, SPARK, 5, 5); } }
     else if (e.type === 'swirl') { this.shake = Math.max(this.shake, 0.5); for (let i = 0; i < 22; i++) this.bits.add(p.x + (Math.random() - 0.5) * 3, Math.random() * 3, -p.d + (Math.random() - 0.5) * 3, (Math.random() - 0.5) * 14, 3 + Math.random() * 8, -p.v, 1, 0.9, DUST, DUST, 1, 1, 2, 0.6); }
@@ -285,18 +310,37 @@ export class View {
     else if (e.type === 'fire') this.bits.boom(e.x, -e.d + 5, 0.6, 0);
     else if (e.type === 'kamote') for (let i = 0; i < 6; i++) this.bits.add(e.x, 1, -e.d, (Math.random() - 0.5) * 7, Math.random() * 6, -p.v, 0.3, 0.4, PURPLE, PURPLE, 4, 10);
     else if (e.type === 'shot' || e.type === 'launch') this.toFire.push({ e, wait: 0.09 }); // the gun comes up first
+    else if (e.type === 'gate') for (let i = 0; i < 60; i++) { const c = SHOW[i % SHOW.length]; this.bits.add((i % 2 ? 1 : -1) * 8.6, 0.5 + Math.random() * 5, -e.at || -p.d - 6, (i % 2 ? -1 : 1) * Math.random() * 9, 3 + Math.random() * 7, -p.v * 0.8, 0.22, 1.1, c, c, 3, 7); }
+    else if (e.type === 'trick') for (let i = 0; i < 10; i++) this.bits.add(p.x, 1 + p.y, -p.d, (Math.random() - 0.5) * 7, Math.random() * 4, -p.v, 0.2, 0.4, STAR, SPARK, 4, 5);
+    else if (e.type === 'zap') this.zap = e.way;
     else if (e.type === 'throw') this.rider.throwAge = 0;
+    else if (e.type === 'perk') { const c = new THREE.Color(PERK[e.kind][2]); for (let i = 0; i < 70; i++) this.bits.add(e.x + (Math.random() - 0.5) * 4, 0.4 + Math.random() * 4.5, -e.d - 2, (Math.random() - 0.5) * 7, Math.random() * 6, -p.v * (0.7 + Math.random() * 0.5), 0.7, 0.14, c, c, 3, 5); }
+    else if (e.type === 'shield') { this.shake = Math.max(this.shake, 0.4); const c = new THREE.Color('#4ad0ff'); for (let i = 0; i < 40; i++) { const a = i / 40 * 6.28; this.bits.add(p.x + Math.cos(a) * 1.4, 1 + p.y, -p.d + Math.sin(a) * 1.6, Math.cos(a) * 8, 1 + Math.random() * 3, Math.sin(a) * 8 - p.v, 0.5, 0.13, c, c, 3, 3); } }
+    else if (e.type === 'shock') { this.shake = Math.max(this.shake, 0.6); for (let i = 0; i < 50; i++) { const a = i / 50 * 6.28; this.bits.add(e.x, 0.3, -e.d, Math.cos(a) * 17, 1 + Math.random() * 2, Math.sin(a) * 17 - p.v, 0.5, 0.5, DUST, DUST, 1, 3); } }
+    else if (e.type === 'fling') { this.shake = Math.max(this.shake, e.counter ? 0.6 : 0.4); this.bits.sparks(e.x, 0.9, -e.d, e.counter ? 16 : 9, -p.v * 0.5); }
+    else if (e.type === 'slam') { this.shake = Math.max(this.shake, 0.5); this.bits.sparks(e.x, 0.8, -e.d, 36, -p.v * 0.4); }
     else if (e.type === 'kick') { this.kickAt = e.x == null ? null : { x: e.x, d: e.d }; if (e.hit) { this.shake = Math.max(this.shake, 0.3); this.bits.sparks(p.x + e.side * 0.9, 0.9, -p.d, 12, -p.v); } }
     else if (e.type === 'bonk') for (let i = 0; i < 7; i++) this.bits.add(e.x, 1.3, -e.d, (Math.random() - 0.5) * 9, 2 + Math.random() * 6, -p.v * 0.9 + (Math.random() - 0.5) * 6, 0.32, 0.5, STAR, STAR, 3, 9);
     else if (e.type === 'burst') { for (let i = 0; i < 12; i++) this.bits.add(e.x, 0.3, -e.d, (Math.random() - 0.5) * 11, 1 + Math.random() * 4, (Math.random() - 0.5) * 11, 1.2, 0.7 + Math.random() * 0.5, SOOT, DARK, 1, -1, 1, 0.9, { heat: 1.2, drag: 3 }); }
     else if (e.type === 'nuke') { this.flare = 1; this.shake = this.still ? 0 : 1.6; this.wreckage.cloudAge = 0; }
     else if (e.type === 'arm') for (let i = 0; i < 14; i++) this.bits.add(p.x, 1, -p.d, (Math.random() - 0.5) * 9, Math.random() * 7, -p.v + (Math.random() - 0.5) * 5, 0.28, 0.5, STAR, SPARK, 4, 8);
+    else if (e.type === 'broadside') { this.shake = Math.max(this.shake, 0.3); for (let i = 0; i < 3; i++) this.bits.boom(e.x, -e.d - 4 + i * 4, 0.7, 0, 5); }
+    else if (e.type === 'rock' && e.look === 'shark') { this.shake = Math.max(this.shake, 0.3); this.sharks.push({ id: 1e6 + (this.beast = (this.beast || 0) + 1), kind: 'shark', x: e.x, d: e.d, to: -e.side, t: 0 }); this.splashUp(e.x, e.d, 10); }
     else if (e.type === 'rock') { this.shake = Math.max(this.shake, 0.45); for (let i = 0; i < 16; i++) this.bits.add(e.x, 0.4, -e.d, (Math.random() - 0.5) * 9, 1 + Math.random() * 5, (Math.random() - 0.5) * 9, 0.9, 0.7 + Math.random() * 0.5, DIRT.canyon, DIRT.canyon, 1, 3, 2, 0.6); }
     else if (e.type === 'jump') this.bits.sparks(p.x, 1.6, -p.d, 14, -p.v * 0.6);
     else if (e.type === 'land') { this.shake = Math.max(this.shake, e.bad ? 0.7 : 0.35); for (let i = 0; i < 6; i++) this.bits.smoke(p.x + (Math.random() - 0.5), 0.2, -p.d, -p.v * 0.6, 0.8, 0.6, 0); this.bits.sparks(p.x, 0.15, -p.d + 0.5, 12, -p.v * 0.6); }
     else if (e.type === 'over') {
       this.crash(sim, e.why);
       if (e.why === 'wrecked') { this.bits.boom(p.x, -p.d, 1.4, -p.v * 0.5); this.shake = 1; }
+    }
+  }
+
+  // A firework: a ball of coloured stars, with a second smaller ball in another colour
+  sparkle(e, n) {
+    const a = Math.floor(Math.random() * SHOW.length), y = (e.y ?? 1) + 1.5;
+    for (let i = 0; i < n; i++) {
+      const u = 1 - 2 * (i + 0.5) / n, w = i * 2.4, r = Math.sqrt(1 - u * u), v = i % 3 ? 17 : 9, c = SHOW[(a + (i % 3 ? 0 : 2)) % SHOW.length];
+      this.bits.add(e.x, y, -e.d, Math.cos(w) * r * v, u * v + 5, Math.sin(w) * r * v, 0.34, 0.8 + Math.random() * 0.5, c, c, 6, 9);
     }
   }
 
@@ -337,6 +381,22 @@ export class View {
     }
   }
 
+  // A shark (or a fish) in the air: x, d and height, climb = 1 up to -1 down, way = which side it jumps to
+  leap(g, x, d, y, climb, way, t) { g.position.set(x, y, -d); g.rotation.set(climb * 0.9, -way * Math.PI / 2, Math.sin(t * 16) * 0.14, 'YXZ'); }
+  splashUp(x, d, n = 22) { for (let i = 0; i < n; i++) this.bits.add(x + (Math.random() - 0.5) * 2, 0, -d + (Math.random() - 0.5) * 2, (Math.random() - 0.5) * 5, 3 + Math.random() * 7, (Math.random() - 0.5) * 5, 0.3 + Math.random() * 0.4, 0.8, FOAM, FOAM, 1.1, 14); }
+  // At sea: sharks that missed go on over the side, and fish jump across in schools
+  seaLife(sim, step, t) {
+    const p = sim.p;
+    if (sim.zone === 'ocean' && step && (this.fishT = (this.fishT ?? 2) - step) < 0) {
+      this.fishT = 2.5 + Math.random() * 4; const to = Math.random() < 0.5 ? -1 : 1, d = p.d + p.v * 1.3 + 12;
+      for (let i = 0; i < 7; i++) this.fish.push({ id: 1e6 + (this.beast = (this.beast || 0) + 1), kind: 'fish', d: d + Math.random() * 7, to, t: -i * 0.09, T: 1.5 + Math.random() * 0.3, h: 4 + Math.random() * 1.8 });
+    }
+    for (const o of this.sharks) o.t += step; for (const o of this.fish) o.t += step;
+    this.sharks = this.sharks.filter((o) => o.t < 0.7); this.fish = this.fish.filter((o) => { if (o.t < o.T) return true; this.splashUp(o.to * 13.5, o.d, 4); return false; });
+    this.sync(this.sharks, () => 'shark', step, (o, g) => { const f = o.t / 0.7; this.leap(g, o.x + (o.to * 14 - o.x) * f, o.d, 0.7 + Math.sin(f * Math.PI) * 1.6 - f * f * 2.4, Math.cos(f * Math.PI), o.to, t); });
+    this.sync(this.fish, () => 'fish', step, (o, g) => { const f = Math.max(0, o.t / o.T); this.leap(g, o.to * (f * 27 - 13.5), o.d, Math.sin(f * Math.PI) * o.h - 1, Math.cos(f * Math.PI), o.to, t + o.d); g.scale.setScalar(1.3); });
+  }
+
   // Where the rider's gun ends, in the world
   muzzle(p, out) {
     if (this.inside || p.shotAge > 0.4 || Math.max(this.rider.s.draw.x, this.rider.s.drawL.x) < 0.6) {
@@ -358,6 +418,18 @@ export class View {
       this.shake = Math.max(this.shake, 0.3);
       return;
     }
+    if (e.gun === 'staff' || e.gun === 'raygun') { // no bullet: lightning
+      this.wreckage.bolts.material.color.set(e.gun === 'raygun' ? '#6bff5c' : '#6fe6ff').multiplyScalar(4);
+      const way = this.zap || [{ x: p.x + side * 1.5, y: 2, d: p.d + 26 }]; this.zap = null;
+      this.wreckage.zap([{ x: p.x + 0.45 * side, y: from.y + 0.1, d: p.d + 1 }, ...way.map((q) => ({ ...q, y: Math.min(q.y ?? 1, 6) }))], p.v);
+      for (const q of way) for (let i = 0; i < 14; i++) this.bits.add(q.x, q.y ?? 1, -q.d, (Math.random() - 0.5) * 12, Math.random() * 7, -p.v + (Math.random() - 0.5) * 9, 0.25, 0.4, ZAP, ZAP, 6, 9);
+      this.shake = Math.max(this.shake, 0.16); return;
+    }
+    if (e.gun === 'candy') { // a cloud of sweets
+      for (let i = 0; i < 46; i++) { const c = SHOW[i % SHOW.length], f = 0.4 + Math.random() * 0.6; this.bits.add(from.x, from.y, from.z, ((to.x - p.x) * 1.6 + (Math.random() - 0.5) * 13) * f, 1 + Math.random() * 5, -p.v - (24 + Math.random() * 34) * f, 0.24, 0.75, c, c, 2.4, 7); }
+      this.shake = Math.max(this.shake, 0.26); return;
+    }
+    if (e.gun === 'shotgun') for (let i = 0; i < 5; i++) this.wreckage.tracer(from, S.set(to.x + r() * 5, 1 + r() * 1.4, -to.d + r() * 4), -p.v);
     this.wreckage.tracer(from, S.set(to.x + r() * 0.5, (to.y ?? 1) + r() * 0.4, -to.d), -p.v);
     this.bits.add(from.x, from.y - 0.04, from.z + 0.3, side * (2.2 + Math.random()), 2 + Math.random() * 1.2, -p.v + 1 + Math.random(), 0.1, 0.55, BRASS, BRASS, 1.6, 15);
     if (Math.random() < 0.6) this.bits.smoke(from.x, from.y, from.z, -p.v * 0.85, 0.12, 0.35, 0);
@@ -365,7 +437,7 @@ export class View {
       this.bits.sparks(to.x, to.y ?? 1, -to.d + 0.3, 5, -p.v * 0.9);
       if (this.target) this.jolts.set(this.target.id, 1);
     }
-    this.shake = Math.max(this.shake, e.gun === 'smg' ? 0.07 : 0.12);
+    this.shake = Math.max(this.shake, e.gun === 'smg' ? 0.07 : e.gun === 'shotgun' ? 0.3 : 0.12);
   }
 
   // Give the rider something to do: hold on, aim, kick, throw, put a foot down
@@ -386,7 +458,7 @@ export class View {
       hang: playing && !p.y ? THREE.MathUtils.clamp((p.load || 0) * 1.15, -1, 1) : 0, drag: dragging ? p.drag * inner : 0,
       dragAt: dragging && near({ x: p.x + inner * 0.98, y: 0.1, d: p.d + 0.12 }), down: dragging && new THREE.Vector3(0, -1, 0).applyQuaternion(Q.copy(m.quaternion).invert()),
       eyes: inside,
-      lean: this.lean, vx: p.vx, accel: this.accel, wheel: p.wheel, air: p.y > 0.25, flip: Math.abs(p.flip) > 0.2, still: !playing || p.v < 1.5, gun: p.gun, fit: this.mountKind ? FIT[this.mountKind] : this.fit,
+      lean: this.lean, vx: p.vx, accel: this.accel, wheel: p.wheel, trick: playing ? p.trick : null, trickF: p.trickF, trickSide: p.trickSide, air: p.y > 0.25, flip: Math.abs(p.flip) > 0.2, still: !playing || p.v < 1.5, gun: p.gun, fit: this.mountKind ? FIT[this.mountKind] : this.fit,
       shotAge: playing ? p.shotAge : 9, aim: p.aim && this.aimAt && aimNear(this.aimAt), kickAge: playing ? p.kickAge : 9, kickSide: p.kickSide, kickAt: this.kickAt && near({ ...this.kickAt, y: 0.9 }),
     }, dt);
     r.root.updateMatrixWorld();
@@ -507,16 +579,20 @@ export class View {
       this.bits.sparks((b.x + p.x) / 2, 0.6, (b.z - p.d) / 2, 16, -p.v * 0.8);
       this.onKnock?.(k);
     });
-    this.sync(calm, (o) => o.kind, step, (o, g) => {
+    this.sync(calm, (o) => (o.kind === 'taxi' && (o.at ||= abroad(o.d)) === 'usa' ? 'yellowcab' : o.kind), step, (o, g) => {
       g.position.set(o.x, 0, -o.d);
       if (g.userData.legs) gallop(g.userData.legs, o.d * 1.3, 0.4);
       g.rotation.y = o.dir < 0 ? Math.PI : 0;
     });
     const flash = Math.floor(t * 4) % 2;
-    this.sync(sim.cops, (o) => o.ride || o.kind, step, (o, g) => {
+    this.sync(sim.cops, (o) => o.ride || (o.kind === 'car' && (o.at ||= abroad(o.d)) in WORLDS ? `car_${o.at}` : o.kind), step, (o, g) => {
       g.position.set(o.x, 0, -o.d);
       const bike = o.bike;
       g.rotation.set(0, -o.vx * (bike ? 0.025 : 0.035), bike ? THREE.MathUtils.clamp(-o.vx * 0.06, -0.6, 0.6) : o.vx * 0.012);
+      if (o.flung) { // kicked: head over heels to the side
+        const a = o.flung.age, k = bike ? 1 : 0.35; g.position.y = Math.max(0, Math.sin(Math.min(1, a / 0.9) * Math.PI)) * (bike ? 1.5 : 0.7);
+        g.rotation.set(a * 3 * k, -o.flung.side * a * 6 * k, -o.flung.side * a * 10 * k); if (step && bike) this.bits.sparks(o.x, 0.2, -o.d, 2, -o.v * 0.6);
+      }
       const jolt = this.jolts.get(o.id);
       if (jolt > 0.02) { const w = Math.sin(jolt * 14) * jolt; g.rotation.z += w * (bike ? 0.2 : 0.03); g.rotation.y += w * (bike ? 0.1 : 0.02); this.jolts.set(o.id, jolt * Math.exp(-dt * 7)); }
       if (!g.userData.beacons) return;
@@ -547,8 +623,8 @@ export class View {
       if (step && o.hp < o.max * 0.5 && Math.random() < 0.3) this.bits.smoke(o.x + (Math.random() - 0.5) * 2, o.y + 1, -o.d + 1, -o.v * 0.7, 1.2, 1.2);
       if (step && o.hp < o.max * 0.25 && Math.random() < 0.25) this.bits.fire(o.x + (Math.random() - 0.5) * 2, o.y, -o.d + 1, -o.v * 0.8, 1.1);
     });
-    this.sync(sim.mines, (o) => (o.spike ? 'spikes' : o.tyre ? 'tyre' : o.barrel ? 'barrel' : 'mine'), step, (o, g) => {
-      g.position.set(o.x, o.tyre ? 0.9 + Math.abs(Math.sin(o.d * 0.2)) * 0.5 : 0, -o.d);
+    this.sync(sim.mines, (o) => (o.spike ? 'spikes' : o.stone ? o.look || 'ball' : o.tyre ? 'tyre' : o.barrel ? 'barrel' : 'mine'), step, (o, g) => {
+      g.position.set(o.x, o.stone ? 0.93 : o.tyre ? 0.9 + Math.abs(Math.sin(o.d * 0.2)) * 0.5 : 0, -o.d);
       if (o.tyre) g.rotation.set(o.d * -0.7, -Math.atan2(o.vx, 14), 0, 'YXZ'); else if (!o.barrel && !o.spike) g.scale.setScalar(1.1 + Math.sin(t * 14) * 0.12);
     });
     this.sync(sim.things, (o) => (o.sign ? 'sign' : o.kind), step, (o, g) => {
@@ -565,13 +641,19 @@ export class View {
     if (tw) {
       const k = Math.min(1, tw.t * 0.8) * Math.min(1, (tw.d - p.d + 25) / 14);
       W.position.set(tw.x, 0, -tw.d); W.scale.set(k, k, k);
-      W.veils.forEach((v, i) => { v.rotation.y = t * (3.4 + i * 1.7); v.material.map.offset.y = t * -0.25 * (i + 1); v.material.color.copy(DUST).lerp(this.scene.fog.color, 0.35).multiplyScalar(1.15); v.position.set(Math.sin(t * 2 + i) * 0.25, 0, Math.cos(t * 1.7 + i) * 0.25); });
+      W.veils.forEach((v, i) => { v.rotation.y = t * (3.4 + i * 1.7); v.material.opacity = (0.85 - i * 0.1) * Math.max(0.22, Math.min(1, (tw.d - p.d) / 11)); v.material.map.offset.y = t * -0.25 * (i + 1); v.material.color.copy(DUST).lerp(this.scene.fog.color, 0.35).multiplyScalar(1.15); v.position.set(Math.sin(t * 2 + i) * 0.25, 0, Math.cos(t * 1.7 + i) * 0.25); });
       if (step) for (let i = 0; i < 2; i++) { const a = Math.random() * 6.3, r = 1 + Math.random() * 2; this.bits.add(tw.x + Math.cos(a) * r, 0.3, -tw.d + Math.sin(a) * r, -Math.sin(a) * 9, 2 + Math.random() * 5, Math.cos(a) * 9 - tw.v, 1, 0.9, DUST, DUST, 1, 1, 2, 0.5); }
     }
+    this.sync(sim.picks, (o) => `perk_${o.kind}`, step, (o, g) => { const far = o.d - p.d; g.position.set(o.x, 0, -o.d); g.visible = far < 260; });
+    const ace = sim.cops.find((c) => c.ace && !c.flung);
+    if (ace) this.sync([{ id: -9, kind: 'tag' }], () => 'tag', step, (o, g) => { g.position.set(ace.x, Math.sin(t * 6) * 0.2, -ace.d); g.rotation.y = t * 3; const k = 1 + Math.max(0, ace.d - p.d) / 45; g.scale.setScalar(k); });
+    this.sync(sim.gates, () => 'gate', step, (o, g) => g.position.set(0, 0, -o.d));
+    if (this.farthest > 300) this.sync([(this.mark0 ||= { id: -7, kind: 'best' })], () => 'best', step, (o, g) => { g.position.set(0, 0, -this.farthest); g.visible = this.farthest - p.d < 330 && this.farthest - p.d > -20; });
     this.sync(sim.ramps, () => 'ramp', step, (o, g) => g.position.set(o.x, 0, -o.d));
     this.sync(sim.wires, (o) => (o.log ? 'log' : 'wire'), step, (o, g) => g.position.set(o.x, 0, -o.d));
+    this.seaLife(sim, step, t);
     this.sync(sim.patches, (o) => o.kind, step, (o, g) => { g.position.set(o.x, 0, -o.d); g.scale.set(o.hw * 1.15, 1, o.hl * 1.1); });
-    this.sync(sim.shots, (o) => (o.kind === 'grenade' ? 'grenade' : 'missile'), step, (o, g) => {
+    this.sync(sim.shots, (o) => (o.kind === 'grenade' ? 'grenade' : o.kind === 'fireworks' ? 'skyrocket' : o.gun === 'halo' ? 'haloShot' : o.kind === 'trident' ? 'soulfire' : o.kind === 'bangus' ? 'bangusShot' : 'missile'), step, (o, g) => {
       // Straight through the air, whatever the road does below
       const path = (o.path ||= { a: { x: o.x, y: 0, d: o.d }, b: null, o: o.kind === 'grenade' ? null : p.aimAt }), q = path.o, home = q && !q.dead && !q.wrecked && !q.fall;
       if (o.kind === 'grenade') { chord(V, o.from, o.to, Math.min(1, 1 - Math.max(0, o.t) / o.T)); g.rotation.set(t * 13, t * 7, 0); }
@@ -581,7 +663,7 @@ export class View {
         const px = g.position.x, pz = g.position.z, fresh = !path.was; path.was = true;
         g.scale.setScalar(o.kind === 'bazooka' ? 0.95 : 0.6);
         if (step) g.rotation.set(Math.atan2(o.vy, Math.abs(o.vd)), fresh ? -Math.atan2(o.vx, o.vd) : Math.atan2(px - V.x, pz + V.z), 0, 'YXZ');
-        if (step) { this.bits.smoke(V.x, o.y, -V.z + 0.8, -p.v * 0.4, 0.55, 0.6, 0); this.bits.add(V.x, o.y, -V.z + 0.9, 0, 0, -o.vd * 0.8, 0.9, 0.08, SPARK, FIRE, 3, 0); }
+        if (step) { this.bits.smoke(V.x, o.y, -V.z + 0.8, -p.v * 0.4, 0.55, 0.6, 0); this.bits.add(V.x, o.y, -V.z + 0.9, 0, 0, -o.vd * 0.8, 0.9, 0.08, SPARK, FIRE, 3, 0); if (o.kind === 'fireworks') for (let i = 0; i < 2; i++) this.bits.add(V.x, o.y, -V.z + 1, (Math.random() - 0.5) * 5, Math.random() * 3, -o.vd * 0.3, 0.22, 0.6, SHOW[o.id % SHOW.length], SHOW[(o.id + i) % SHOW.length], 5, 5); }
       }
       g.position.set(V.x, o.y, -V.z);
     });
@@ -656,12 +738,19 @@ export class View {
     const dirt = DIRT[sim.zone];
     if (dirt && step && !this.fall && !p.y && p.v > 12 && Math.random() < (p.bog ? 1 : 0.55)) this.bits.add(p.x + (Math.random() - 0.5) * 0.3, 0.12, z + 0.9, (Math.random() - 0.5) * 2.4 - p.vx * 0.2, 0.9 + Math.random() * (p.bog ? 3 : 1.4), -p.v * 0.72, 0.4, 0.55, dirt, dirt, 1, 3, 2.4, 0.5);
     if (step && this.city.wet.value > 0.55 && !this.fall && p.v > 15) this.bits.add(p.x + (Math.random() - 0.5) * 0.3, 0.15, z + 1, (Math.random() - 0.5) * 2.5, 1.2 + Math.random(), -p.v * 0.6, 0.5, 0.35, SPRAY, SPRAY, 0.35, 3, 1.5, 0.25);
-    rush.value = this.still || !playing || this.fall || this.composer ? 0 : Math.min(0.6, p.v * 0.011);
+    oneWay.value = sim.oneway ? 1 : 0;
+    rush.value = this.still || !playing || this.fall || this.composer ? 0 : Math.min(1.1, p.v * 0.018);
     this.smear?.follow(sim, playing && !this.fall ? dt : 0);
     if (this.composer) this.composer.render();
     else {
       this.renderer.render(this.scene, this.camera);
-      if (rush.value && !this.plain && this.mode !== 'fast') (this.edges ||= new EdgeBlur()).draw(this.renderer, Math.min(1.3, Math.max(0, p.v - 18) / 24 + (p.boosting ? 0.3 : 0)));
+      this.haste = (this.haste || 0) + ((rush.value ? Math.min(1.1, Math.max(0, p.v - 13) / 32) + (p.boosting ? 0.45 : 0) : 0) - (this.haste || 0)) * Math.min(1, dt * 6);
+      if (rush.value && !this.plain && this.mode !== 'fast') {
+        const e = (this.edges ||= new EdgeBlur()), w = e.u.who.value;
+        if (this.inside) w.set(0.5, -0.05, 0.95, 0.68);
+        else { const low = SPOT.set(p.x, p.y, z).project(this.camera), x = low.x / 2 + 0.5, y0 = low.y / 2 + 0.5, y1 = SPOT.set(p.x, p.y + 1.9, z).project(this.camera).y / 2 + 0.5, h = (y1 - y0) / 2; w.set(x, y0 + h, h * 1.15 / this.camera.aspect, h * 1.3); }
+        e.draw(this.renderer, this.haste, Math.max(0, this.haste - 0.85) * 1.5, this.time);
+      }
     }
   }
 
@@ -699,6 +788,9 @@ export class View {
     g.end(scale, haze * 0.8); w.end(scale, haze * 0.8);
     let cop = null;
     for (const c of sim.cops) if (!c.civil) if (!cop || Math.abs(c.d - sim.p.d) < Math.abs(cop.d - sim.p.d)) cop = c;
+    const reach = sim.kickable;
+    this.mark.visible = !!reach;
+    if (reach) { const now = reach.state === 'windup' || reach.state === 'ram', r = (reach.bike ? 1.5 : 2.5) * (now ? 1.1 + Math.sin(t * 26) * 0.1 : 1); this.mark.position.set(reach.x, 0.07, -reach.d); this.mark.scale.set(r, r * 1.15, 1); this.mark.material.color.set(now ? '#ff3a1c' : '#ffc42e'); }
     this.splash.visible = !!cop;
     if (cop) {
       this.splash.position.set(cop.x, 0.05, -cop.d);
@@ -722,20 +814,21 @@ export class View {
       mk.ring.scale.setScalar(s.r);
       mk.disc.scale.setScalar(Math.max(0.01, s.r * f));
       const chasing = s.kind === 'missile' && !s.locked;
-      mk.ring.material.color.set(chasing || s.kind === 'molotov' ? '#ffb400' : '#ff1f1f').multiplyScalar(1.3);
+      mk.ring.material.color.set(chasing || s.kind === 'molotov' || s.kind === 'cracker' ? '#ffb400' : '#ff1f1f').multiplyScalar(1.3);
       if (s.kind === 'bullet') continue;
       const c = sim.chopper;
       const from = s.from || (s.src ||= { x: (s.x > 0 ? -1 : 1) * 16, d: 95 });
       const fd = s.from ? from.d : s.d + from.d;
-      this.sync([s], (o) => o.kind, step, (o, g) => {
+      this.sync([s], (o) => o.look || o.kind, step, (o, g) => {
         const y = s.from?.y ? s.from.y * (1 - f) + 0.4 : s.from ? 2.2 + Math.sin(f * Math.PI) * 7 - f * 1.8 : 42 * (1 - f * f) + 0.4;
         chord(V, { x: from.x, d: fd }, s, f);
         const x = V.x, d = V.z;
         V.set(x, y, -d);
         g.lookAt(V.x * 2 - g.position.x, V.y * 2 - g.position.y, V.z * 2 - g.position.z);
         if (s.kind === 'missile') g.rotateY(Math.PI);
+        if (s.look === 'shark') { this.leap(g, x, d, Math.sin((0.06 + f * 0.8) * Math.PI) * 4.6 + 0.4, Math.cos((0.06 + f * 0.8) * Math.PI), -Math.sign(from.x), t); if (!s.wet) { s.wet = true; this.splashUp(Math.sign(from.x) * 13, d); } return; }
         if (s.kind === 'rock') { g.rotation.set(t * 5, 1, t * 3); if (step && Math.random() < 0.5) this.bits.add(x, y, -d, 0, 1, 0, 0.5, 0.6, DUST, DUST, 1, 2, 2, 0.4); g.position.copy(V); return; }
-        if (s.kind === 'molotov') g.rotation.set(t * 11, 0, t * 5);
+        if (s.kind === 'molotov' || s.kind === 'cracker') g.rotation.set(t * 11, 0, t * 5);
         g.position.copy(V);
         if (step) this.bits.smoke(x, y, -d, 0, s.kind === 'missile' ? 0.8 : 0.45, 0.8, 0);
       });
@@ -763,7 +856,7 @@ export class View {
     const fast = THREE.MathUtils.clamp((p.v - 20) / 40, 0, 1);
     this.camX = (this.camX ?? 2) + (p.x - (this.camX ?? 2)) * Math.min(1, dt * 13);
     const fov = this.inside ? (tall ? 82 : 64) + fast * (this.still ? 3 : 14) : (tall ? 74 : 60) + fast * (this.still ? 4 : 17);
-    this.camera.fov += (fov - this.camera.fov) * Math.min(1, dt * 4);
+    this.camera.fov += (fov + (p.boosting && playing && !this.still ? 5 : 0) - this.camera.fov) * Math.min(1, dt * 4);
     this.shake *= Math.exp(-dt * 5);
     const k = this.still ? 0 : this.shake;
     const r = () => (Math.random() - 0.5) * k;
@@ -777,11 +870,13 @@ export class View {
       this.camera.lookAt(S.x, S.y * 0.7 + 0.35, S.z - (1 - c.near) * 3);
     } else if (!playing && !this.fall) {
       // Behind the start card: a slow look at the bike waiting at the light
-      const a = 0.55 + Math.sin(performance.now() / 5000) * 0.18;
+      const a = 0.55 + Math.sin(performance.now() / 5000) * 0.18 + (this.shop ? 0 : this.spin || 0);
       // The bike stands right of the middle, above the row of tiles
       const free = (R, k) => (tall ? 0 : k * R * Math.tan(this.camera.fov * Math.PI / 360) * this.camera.aspect);
+      if (!this.held) { this.spin = (this.spin || 0) + (this.spinV || 0) * dt; this.spinV = (this.spinV || 0) * Math.exp(-dt * 2.2); this.rest = (this.rest || 0) + dt; } // a push with the finger, then it slows down
       if (this.shop) { // in the garage: close, slowly walking around the bike
-        const q = performance.now() / 2600, short = !tall && stage.H < 480, R = tall ? 5 : short ? 4.5 : 3.9, side = free(R, 0.24);
+        this.walk = (this.walk ?? 1.1) + (this.held || this.rest < 2.5 ? 0 : dt / 2.6);
+        const q = this.walk + (this.spin || 0), short = !tall && stage.H < 480, R = tall ? 5 : short ? 4.5 : 3.9, side = free(R, 0.24);
         const px = p.x + Math.sin(q) * R, pz = z + Math.cos(q) * R;
         this.camera.position.set(px, 1.25, pz);
         // The panel is on the left (or below on a tall phone), so the bike sits right of the middle (or higher)
@@ -826,7 +921,8 @@ export class View {
 // Four legs in a gallop, or two legs and two arms
 function gallop(legs, d, k) { legs.forEach((l, i) => { l.rotation.x = Math.sin(d + [0, 0.7, 3.4, 4.1][i]) * k; }); }
 const T = new THREE.Vector3(), BRASS = new THREE.Color('#ffc04a');
-const UP = new THREE.Vector3(0, 1, 0);
+const UP = new THREE.Vector3(0, 1, 0), ZAP = new THREE.Color('#7cecff'), SHOW = ['#ff4fb0', '#4fd0ff', '#ffe14a', '#6dff7c', '#ff7a2a', '#c07cff'].map((c) => new THREE.Color(c));
+const abroad = (d) => (inCity(d) ? 'city' : landOf(d));
 const DIRT = { desert: new THREE.Color('#d9b27a'), snow: new THREE.Color('#e8f0fb'), mud: new THREE.Color('#6b4d30'), canyon: new THREE.Color('#b5714a') };
 // What flies about when something breaks: how many, two colours, size, does it float
 const SPLIT = Object.fromEntries(Object.entries({ box: [16, '#c79a56', '#8f6a36', 0.2], barrier: [12, '#e9e6de', '#c3231b', 0.18], cone: [4, '#ff5a14', '#ffffff', 0.12], tyres: [10, '#1b1c1f', '#3a3b40', 0.25], chicken: [16, '#ffffff', '#e8dcc4', 0.15, true] }).map(([k, [n, a, b, s, f]]) => [k, [n, new THREE.Color(a), new THREE.Color(b), s, f]]));

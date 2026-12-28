@@ -40,6 +40,8 @@ export class Extra extends Arms {
   }
   get wide() { return this.ride.hw - RIDES.moto.hw; } // how much wider than the bike
 
+  reown() { this.ride = { kind: this.own, ...RIDES[this.own], hp: Infinity, time: Infinity, stolen: false }; }
+
   // ---------- Wanted stars ----------
   anger(n) { if (this.stage) this.heat = Math.min(5.4, this.heat + n * this.cut); }
   stepStars(dt) {
@@ -108,11 +110,13 @@ export class Extra extends Arms {
     this.boss = { id: this.nextId++, kind, ...B, hp, max: hp, x: 0, vx: 0, d: this.p.d + 130, v: this.p.v, act: 'idle', t: 2.6, n: 0, age: 0 };
     this.bossN++;
     this.emit('boss', { kind, name: B.name });
+    this.giveGun(this.p.d + 80); this.gunT2 = 9;
   }
   stepBoss(w) {
     const p = this.p, b = this.boss;
     if (!b) { this.bossWait -= w; return; }
     b.age += w;
+    if (this.p.gun === 'none' && (this.gunT2 -= w) <= 0) { this.gunT2 = 9; this.giveGun(this.p.d + 90); } // nobody has to kick a gunship
     let rel = b.air ? 30 : 24, to = clamp(p.x * 0.6 + Math.sin(b.age * 0.7) * 3.4, -5.5, 5.5), grip = 1.6;
     b.t -= w;
     if (b.act === 'idle') {

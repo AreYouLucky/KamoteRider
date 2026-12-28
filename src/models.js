@@ -1,10 +1,11 @@
+import { PERK, perkSign } from './perks.js';
 // Every vehicle and the rider. Models face -z, which is "up the road". Sizes in metres.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { Shape, Reflection, surface, glow } from './shape.js';
 import { Rider, statue } from './rider.js';
 import { softDot, textPlate } from './textures.js';
-import { carabao, bigtruck, mecha, barrel } from './rigs.js';
+import { carabao, bison, bear, panda, camel, mooncow, angelbull, demonbull, unicorn, crab, bigtruck, mecha, barrel } from './rigs.js';
 import * as props from './props.js';
 import { bike, FIT } from './bikes.js';
 
@@ -19,6 +20,15 @@ function weapon(s, kind, q = 1, x = 0, y = 0, z = 0) {
   else if (kind === 'smg') { box(0.065, 0.1, 0.42, '#2a2d33', 0, 0.07, -0.12); box(0.045, 0.24, 0.07, '#1b1c20', 0, -0.08, -0.16, -0.15); box(0.04, 0.13, 0.06, '#1b1c20', 0, -0.03, 0.05, 0.2); rod(0.022, 0.26, '#111215', 0, 0.08, -0.44); box(0.03, 0.07, 0.26, '#3b3e45', 0, 0.06, 0.2); box(0.02, 0.05, 0.04, '#e0a90f', 0, 0.145, -0.02); }
   else if (kind === 'bazooka') { s.as('army'); rod(0.075, 1.25, '#5a6236', 0, 0.12, -0.2); rod(0.1, 0.12, '#33381f', 0, 0.12, -0.84); rod(0.1, 0.16, '#33381f', 0, 0.12, 0.45); rod(0.078, 0.07, '#e0a90f', 0, 0.12, -0.5); s.as('steel'); box(0.04, 0.14, 0.06, '#1b1c20', 0, 0, 0); rod(0.055, 0.02, '#a3201a', 0, 0.12, -0.9); }
   else if (kind === 'rocket') { box(0.26, 0.26, 0.85, '#8f1f1a', 0, 0.16, -0.2); for (const a of [-0.06, 0.06]) for (const b of [0.1, 0.22]) { rod(0.045, 0.02, '#0a0a0c', a, b, -0.635); s.lamp(0.03 * q, 0.03 * q, 0.02 * q, '#ff5a1c', x + a * q, y + b * q, z - 0.645 * q, 3); } box(0.27, 0.05, 0.3, '#e9e6df', 0, 0.16, 0); box(0.04, 0.14, 0.06, '#1b1c20', 0, 0, 0); }
+  else if (kind === 'shotgun') { rod(0.024, 0.74, '#3a3d44', 0, 0.105, -0.44); rod(0.02, 0.6, '#24262b', 0, 0.058, -0.38); box(0.06, 0.1, 0.26, '#2a2d33', 0, 0.08, -0.02); s.as('leather'); box(0.066, 0.075, 0.2, '#8a4a22', 0, 0.055, -0.36); box(0.05, 0.1, 0.32, '#8a4a22', 0, 0.03, 0.24, 0.22); box(0.045, 0.12, 0.07, '#8a4a22', 0, -0.02, 0.06, 0.3); s.as('steel'); box(0.012, 0.03, 0.012, '#ffc94a', 0, 0.14, -0.79); }
+  else if (kind === 'katyusha') { s.as('army'); for (const a of [-0.11, 0, 0.11]) for (const b of [0.12, 0.24]) { box(0.02, 0.03, 1.15, '#3f4a2c', a, b - 0.05, -0.2); rod(0.042, 0.8, '#59663a', a, b, -0.22); s.as('paint'); rod(0.036, 0.13, '#c4201a', a, b, -0.68); rod(0.02, 0.06, '#c4201a', a, b, -0.77); s.as('army'); } box(0.34, 0.03, 0.06, '#2c331f', 0, 0.05, -0.45); box(0.34, 0.03, 0.06, '#2c331f', 0, 0.05, 0.1); box(0.36, 0.3, 0.04, '#2c331f', 0, 0.17, 0.38); s.as('steel'); box(0.04, 0.14, 0.06, '#1b1c20', 0, 0, 0); }
+  else if (kind === 'fireworks') { s.as('paint'); for (const [a, b] of [[0, 0.24], [-0.09, 0.16], [0.09, 0.16], [-0.055, 0.07], [0.055, 0.07]]) { rod(0.052, 0.8, '#c4201a', a, b, -0.2); rod(0.055, 0.05, '#ffc42e', a, b, -0.58); rod(0.055, 0.05, '#ffc42e', a, b, 0.12); s.lamp(0.04 * q, 0.04 * q, 0.02 * q, ['#5cff7a', '#ff5ad0', '#4ac8ff', '#ffd23f', '#ff6a2a'][Math.round((a + 0.09) * 20) % 5], x + a * q, y + b * q, z - 0.61 * q, 3); } rod(0.17, 0.09, '#ffc42e', 0, 0.15, -0.22); s.as('steel'); box(0.04, 0.14, 0.06, '#1b1c20', 0, 0, 0); }
+  else if (kind === 'staff') { s.as('chrome'); rod(0.022, 1.15, '#e9ab2c', 0, 0.06, -0.12); for (const e of [0.42, 0.1, -0.2, -0.5]) rod(0.033, 0.05, '#2458a8', 0, 0.06, e); s.add(new THREE.TorusGeometry(0.11 * q, 0.02 * q, 8, 24), '#ffc437', x, y + 0.17 * q, z - 0.72 * q); s.lamp(0.1 * q, 0.1 * q, 0.1 * q, '#4ae8ff', x, y + 0.17 * q, z - 0.72 * q, 6, 1.2); for (const k of [-1, 1]) s.limb([x + k * 0.03 * q, y + 0.08 * q, z - 0.68 * q], [x + k * 0.17 * q, y + 0.24 * q, z - 0.74 * q], 0.024 * q, 0.008 * q, '#ffc437'); }
+  else if (kind === 'raygun') { s.as('chrome'); s.ball(0.085 * q, '#c3ccdb', x, y + 0.08 * q, z - 0.12 * q, 1, 1, 1.7); rod(0.02, 0.3, '#aab4c4', 0, 0.08, -0.36); for (const [e, r] of [[-0.28, 0.07], [-0.35, 0.058], [-0.42, 0.046]]) rod(r, 0.018, '#e0489a', 0, 0.08, e); s.lamp(0.05 * q, 0.05 * q, 0.05 * q, '#5cff7a', x, y + 0.08 * q, z - 0.53 * q, 6, 1); s.as('plastic'); box(0.04, 0.15, 0.06, '#5d3b86', 0, 0, 0.02, 0.25); }
+  else if (kind === 'halo') { s.as('chrome'); rod(0.03, 0.8, '#ffffff', 0, 0.12, -0.15); rod(0.05, 0.1, '#ffcb4a', 0, 0.12, 0.25); for (const e of [-0.1, -0.26, -0.42, -0.58]) s.add(new THREE.TorusGeometry(0.14 * q, 0.022 * q, 8, 22), '#ffd45a', x, y + 0.12 * q, z + e * q, 0, 0, 0, 3); s.as('steel'); box(0.04, 0.14, 0.06, '#e9e6df', 0, 0, 0); }
+  else if (kind === 'trident') { s.as('steel'); rod(0.024, 1.1, '#2a1214', 0, 0.06, -0.05); box(0.34, 0.035, 0.035, '#8a1a16', 0, 0.06, -0.6); for (const a of [-0.155, 0, 0.155]) { rod(0.018, a ? 0.26 : 0.36, '#8a1a16', a, 0.06, a ? -0.73 : -0.78); s.lamp(0.035 * q, 0.035 * q, 0.08 * q, '#ff7a1a', x + a * q, y + 0.06 * q, z - (a ? 0.88 : 0.98) * q, 6, a ? 0 : 1.2); } }
+  else if (kind === 'candy') { s.as('paint'); for (let i = 0; i < 7; i++) rod(0.062 + i * 0.004, 0.105, i % 2 ? '#ffffff' : '#ff4d5e', 0, 0.1, 0.1 - i * 0.1); rod(0.105, 0.06, '#ffe14a', 0, 0.1, -0.6); for (let i = 0; i < 5; i++) s.ball(0.045 * q, ['#ff9a2e', '#52d66a', '#3fa8ff', '#a45cff', '#ff4d5e'][i], x + (i - 2) * 0.032 * q, y + (0.19 + (i % 2) * 0.03) * q, z + 0.02 * q); s.as('steel'); box(0.04, 0.14, 0.06, '#a45cff', 0, 0, 0); }
+  else if (kind === 'bangus') { s.as('paint'); rod(0.1, 0.85, '#2f8fd0', 0, 0.13, -0.1); rod(0.115, 0.07, '#ffd23f', 0, 0.13, -0.5); rod(0.115, 0.07, '#ffd23f', 0, 0.13, 0.3); fish(s, 0.62 * q, '#5f7f9c', '#e8f0f4', x, y + 0.13 * q, z - 0.5 * q); s.as('steel'); box(0.04, 0.14, 0.06, '#1b1c20', 0, 0, 0); }
   return s;
 }
 const drop = (kind, ring) => () => {
@@ -31,6 +41,12 @@ const drop = (kind, ring) => () => {
   return s.build(false);
 };
 function grenadeShape(s, q, x = 0, y = 0) { return s.as('army').ball(0.09 * q, '#46522a', x, y, 0, 1, 1.2, 1).as('steel').box(0.05 * q, 0.06 * q, 0.05 * q, '#9a9da4', x, y + 0.12 * q, 0).box(0.02 * q, 0.12 * q, 0.04 * q, '#c9ccd2', x + 0.05 * q, y + 0.09 * q, 0); }
+// A fish, nose to -z
+function fish(s, q, top = '#5f7f9c', low = '#e8f0f4', x = 0, y = 0, z = 0) {
+  s.as('chrome').loft([{ z: -0.62, w: 0.04, a: -0.04, b: 0.05, e: 2 }, { z: -0.35, w: 0.12, a: -0.16, b: 0.18, e: 2 }, { z: 0.05, w: 0.14, a: -0.2, b: 0.22, e: 2 }, { z: 0.45, w: 0.05, a: -0.07, b: 0.08, e: 2 }].map((p) => ({ ...p, z: p.z * q, w: p.w * q, a: p.a * q, b: p.b * q })), low, x, y, z).ball(0.15 * q, top, x, y + 0.09 * q, z - 0.05 * q, 0.85, 0.95, 3).as('paint');
+  for (const k of [-1, 1]) s.add(new THREE.ConeGeometry(0.12 * q, 0.42 * q, 4).scale(0.2, 1, 1), top, x, y + k * 0.14 * q, z + 0.62 * q, k > 0 ? 0.6 : 2.54, 0, 0).ball(0.035 * q, '#0b0b0d', x + k * 0.1 * q, y + 0.05 * q, z - 0.42 * q);
+  return s.add(new THREE.ConeGeometry(0.12 * q, 0.26 * q, 4).scale(0.2, 1, 1), top, x, y + 0.28 * q, z + 0.02 * q, 0.4, 0, 0);
+}
 const bottle = () => new Shape().as('glass').rod(0.08, 0.26, '#2f6b3a', 0, 0, 0).rod(0.035, 0.14, '#2f6b3a', 0, 0.18, 0).lamp(0.12, 0.2, 0.12, '#ffae3c', 0, 0.32, 0, 7, 2.6).build(false);
 const wire = () => {
   const s = new Shape().as('steel');
@@ -172,7 +188,7 @@ export function makePlayer(look = {}) {
   const g = twoLevels(() => ground(bike(new Shape(), look).build(), 0.8, 2.1));
   const hat = new Shape(), guns = {};
   kHead(hat, look.head);
-  for (const kind of ['pistol', 'smg', 'bazooka', 'rocket']) { const s = new Shape(); weapon(s, kind, kind === 'pistol' ? 0.95 : 0.86); guns[kind] = s.build(); }
+  for (const kind of ['pistol', 'smg', 'bazooka', 'rocket', 'shotgun', 'katyusha', 'fireworks', 'staff', 'raygun', 'halo', 'trident', 'candy', 'bangus']) { const s = new Shape(); weapon(s, kind, kind === 'pistol' ? 0.95 : 0.86); guns[kind] = s.build(); }
   const rider = (g.userData.rider = new Rider(look, hat.solid.length ? mergeGeometries(hat.solid) : null, guns));
   g.add(rider.root);
   return g;
@@ -399,14 +415,14 @@ const copMoto = (empty) => () => {
   return g;
 };
 
-const patrol = () => {
-  const s = sedanShape('#e9ecf0', { rim: '#7c8087' });
-  s.as('paint').band(CAR, 0.2, 1.9, 0.004, '#12348f').as('steel').box(1.24, 0.05, 0.3, '#15161a', 0, 1.53, 0.25);
+const patrol = (color = '#e9ecf0', band = '#12348f', word = 'POLICE', ink = '#fff', back = '#12348f') => {
+  const s = sedanShape(color, { rim: '#7c8087' });
+  s.as('paint').band(CAR, 0.2, 1.9, 0.004, band).as('steel').box(1.24, 0.05, 0.3, '#15161a', 0, 1.53, 0.25);
   s.as('steel').box(1.1, 0.07, 0.07, '#15161a', 0, 0.72, -2.36).box(1.1, 0.07, 0.07, '#15161a', 0, 0.46, -2.36);
   for (const k of [-1, 1]) s.box(0.07, 0.42, 0.09, '#15161a', k * 0.38, 0.58, -2.34);
   const g = s.build();
-  for (const k of [-1, 1]) decal(g, 'POLICE', 1.5, 0.3, k * 0.957, 0.6, 0.2, 0, k * Math.PI / 2, 0, '#fff', null);
-  decal(g, 'POLICE', 0.9, 0.17, 0, 0.95, 2.05, -0.75, 0, 0, '#12348f', null);
+  for (const k of [-1, 1]) decal(g, word, 1.5, 0.3, k * 0.957, 0.6, 0.2, 0, k * Math.PI / 2, 0, ink, null);
+  decal(g, word, 0.9, 0.17, 0, 0.95, 2.05, -0.75, 0, 0, back, null);
   return beacons(ground(g, 2, 4.7), 1.62, 0.25, 0.54, 0.12, 0.26);
 };
 
@@ -450,28 +466,61 @@ const FACTORY = {
   tricycle: PAINTED.tricycle.map((c) => () => tricycle(...c)),
   truck: [['#a85a0e', '#c4bfb2'], ['#1f4870', '#7d8289']].map((c) => () => truck(...c)),
   bus: [['#d6d2c8', '#a3161e', 'EDSA EXPRESS'], ['#125a78', '#d9a514', 'METRO LINER']].map((c) => () => bus(...c)),
-  moto: [copMoto(false)], policeRide: [copMoto(true)], car: [patrol], buggy: [buggy], tank: [() => tank()], chopper: [chopper],
-  copcar: [patrol], barrier: [props.barrier], sign: [props.sign], cone: [props.cone], box: [props.crate(0), props.crate(1)], tyres: [props.tyres], tyre: [props.tyre], spikes: [props.spikes], chicken: [props.chicken('#f1ece0', '#cfc6b4'), props.chicken('#a4511c', '#1f3a34'), props.chicken('#2b2622', '#7a2a18')],
+  moto: [copMoto(false)], policeRide: [copMoto(true)], car: [() => patrol()], car_usa: [() => patrol('#121317', '#eceef1', 'SHERIFF', '#121317', '#eceef1')], car_russia: [() => patrol('#eef1f5', '#1d50b8', '\u041f\u041e\u041b\u0418\u0426\u0418\u042f')], car_china: [() => patrol('#f2f4f7', '#0f1f4e', '\u516c\u5b89 POLICE', '#fff', '#0f1f4e')], car_egypt: [() => patrol('#1d2f5e', '#e9ecf0', '\u0634\u0631\u0637\u0629 POLICE', '#1d2f5e', '#e9ecf0')],
+  yellowcab: [() => { const g = sedanShape('#f2b40c').as('paint').band(CAR, 0.2, 2.2, 0.004, '#17181c').lamp(0.5, 0.16, 0.18, '#ffe9b0', 0, 1.57, 0.2, 1.6).build(); return ground(decal(g, 'TAXI', 0.4, 0.12, 0, 1.57, 0.295, 0, 0, 0, '#111', null), 1.9, 4.6); }],
+  buggy: [buggy], tank: [() => tank()], chopper: [chopper],
+  car_ocean: [() => patrol('#f4f6f8', '#ff5a1c', 'COAST GUARD', '#fff', '#12348f')], car_alien: [() => patrol('#3fb8a8', '#5d2f9a', 'SPACE PD', '#c8ff5c', '#5d2f9a')], car_heaven: [() => patrol('#ffffff', '#f0b83a', 'LANGIT PD', '#fff', '#c98a1c')], car_hell: [() => patrol('#1c0b0c', '#b3161a', 'IMPYERNO PD', '#ffb52e', '#6a0f10')], car_rainbow: [() => patrol('#ff8ac8', '#7a4ad8', 'POLICE', '#fff', '#7a4ad8')],
+  copcar: [() => patrol()], barrier: [props.barrier], sign: [props.sign], cone: [props.cone], box: [props.crate(0), props.crate(1)], tyres: [props.tyres], tyre: [props.tyre], spikes: [props.spikes], chicken: [props.chicken('#f1ece0', '#cfc6b4'), props.chicken('#a4511c', '#1f3a34'), props.chicken('#2b2622', '#7a2a18')],
   swat: [props.swat], gunship: [props.gunship], dozer: [props.dozer], bigjeep: [() => jeepney('#b3161a', '#ffc21c', '#fff3d0', 'HARI NG KALSADA', true)],
   rage: [() => amber(beacons(jeepney('#1b1c21', '#d92a1c', '#ffb31c', 'GALIT SI MANONG'), 2.4, 2.9, 0.4, 0.14, 0.2))],
   oil: [puddle('#0a0b10', 'glass', 0.02)],
   mob: [mobCab], ramp: [ramp], wire: [wire], log: [fallenTree],
   ice: [puddle('#6fb2ea', 'paint', 0.03)], sand: [puddle('#cf9a52', 'stone', 0.16)], puddle: [puddle('#4a3826', 'paint', 0.03), puddle('#564630', 'paint', 0.03)], rock: [() => new Shape().as('stone').add(new THREE.DodecahedronGeometry(1.15, 1), '#a4583a').build(false)], molotov: [bottle], grenade: [() => grenadeShape(new Shape(), 1.6).build(false)],
-  carabao: [carabao], bigtruck: [bigtruck], mecha: [mecha], barrel: [barrel],
+  carabao: [carabao], bison: [() => bison()], bear: [bear], panda: [() => panda()], camel: [camel], mooncow: [mooncow], angelbull: [angelbull], demonbull: [demonbull], unicorn: [unicorn], crab: [crab],
+  weed: [() => { const s = new Shape().as('cloth'); for (let i = 0; i < 26; i++) { const a = i * 2.4, q = Math.sqrt(i / 26) * 0.9; s.limb([Math.cos(a) * q, 0.04, Math.sin(a) * q], [Math.cos(a + 0.7) * q * 0.8, 0.07 + (i % 3) * 0.02, Math.sin(a + 0.7) * q + 0.3], 0.1, 0.03, ['#2f7a3a', '#3f9446', '#23622f'][i % 3]); } return s.build(false); }],
+  shark: [() => { const s = new Shape().as('leather'), top = '#5a6a78', low = '#e8ecee'; s.loft([{ z: -2.1, w: 0.12, a: 0.05, b: 0.3, e: 2 }, { z: -1.6, w: 0.42, a: -0.22, b: 0.5, e: 2 }, { z: -0.7, w: 0.6, a: -0.5, b: 0.62, e: 2 }, { z: 0.4, w: 0.52, a: -0.42, b: 0.58, e: 2 }, { z: 1.6, w: 0.2, a: -0.08, b: 0.36, e: 2 }, { z: 2.1, w: 0.08, a: 0.06, b: 0.26, e: 2 }], top).ball(0.5, low, 0, -0.14, -0.7, 0.98, 0.78, 2.2);
+    s.add(new THREE.ConeGeometry(0.55, 1, 4).scale(0.2, 1, 1), top, 0, 0.95, -0.1, 0.45, 0, 0).add(new THREE.ConeGeometry(0.4, 1.3, 4).scale(0.16, 1, 1), top, 0, 0.75, 2.4, 0.7, 0, 0).add(new THREE.ConeGeometry(0.3, 0.8, 4).scale(0.16, 1, 1), top, 0, -0.2, 2.35, 2.5, 0, 0);
+    for (const k of [-1, 1]) { s.add(new THREE.ConeGeometry(0.4, 1.3, 4).scale(1, 1, 0.2), top, k * 0.95, -0.25, -0.5, 1.2, 0, -k * 1.9).as('plastic').ball(0.075, '#08080a', k * 0.4, 0.24, -1.6).as('leather'); }
+    s.as('paint').ball(0.33, '#7a1a20', 0, -0.12, -1.72, 1, 0.62, 0.9); for (let i = 0; i < 9; i++) { const a = -1.3 + i * 0.325; for (const k of [-1, 1]) s.add(new THREE.ConeGeometry(0.05, 0.16, 4), '#fff', Math.sin(a) * 0.32, -0.1 + k * 0.17, -1.72 - Math.cos(a) * 0.28, k > 0 ? Math.PI : 0, 0, 0); } return s.build(false); }],
+  bangusShot: [() => fish(new Shape(), 1.5).build(false)], fish: [() => fish(new Shape(), 1).build(false), () => fish(new Shape(), 0.8, '#ff9a2e', '#ffe14a').build(false)],
+  goo: [puddle('#58e03a', 'glass', 0.05)], lava: [() => { const g = new Shape().as('paint').add(new THREE.CylinderGeometry(1, 1.06, 0.05, 22), '#ff5210', 0, 0.03, 0, 0, 0, 0, 2.6).add(new THREE.CylinderGeometry(0.55, 0.6, 0.06, 16), '#ffc23a', 0.1, 0.035, 0.05, 0, 0, 0, 3.4); return g.build(false); }],
+  boost: [() => { const s = new Shape().as('paint'); ['#ff4d5e', '#ffe14a', '#3fa8ff'].forEach((c, i) => { for (const k of [-1, 1]) s.add(new THREE.BoxGeometry(1.15, 0.04, 0.3), c, k * 0.4, 0.05, -0.6 + i * 0.55, 0, -k * 0.75, 0, 2.4); }); return s.build(false); }],
+  meteor: [() => new Shape().as('stone').add(new THREE.DodecahedronGeometry(1.05, 1), '#4a3166').add(new THREE.IcosahedronGeometry(1.1, 0), '#3af0d0', 0, 0, 0, 0.5, 0, 0, 1.4).build(false)],
+  fireball: [() => new Shape().as('paint').add(new THREE.DodecahedronGeometry(0.8, 1), '#ffc23a', 0, 0, 0, 0, 0, 0, 4).add(new THREE.IcosahedronGeometry(1.05, 0), '#ff5210', 0, 0, 0, 0.4, 0, 0, 2.6).lamp(0.2, 0.2, 0.2, '#ff7a1a', 0, 0, 0, 6, 5).build(false)],
+  harp: [() => { const s = new Shape().as('chrome').limb([-0.8, -1.1, 0], [-0.8, 1.2, 0], 0.16, 0.1, '#ffcb4a').limb([-0.8, -1, 0], [0.9, -0.3, 0], 0.18, 0.13, '#ffcb4a').add(new THREE.TorusGeometry(0.88, 0.1, 8, 18, 3.4), '#ffcb4a', 0.05, 0.75, 0); for (let i = 0; i < 6; i++) s.limb([-0.6 + i * 0.25, -0.9 + i * 0.1, 0], [-0.6 + i * 0.25, 1.4, 0], 0.02, 0.02, '#fff4d0'); return s.build(false); }],
+  gumball: [() => { const s = new Shape().as('glass').ball(0.95, '#ff5ab0', 0, 0, 0); for (let i = 0; i < 3; i++) s.as('paint').add(new THREE.TorusGeometry(0.92, 0.09, 8, 30), ['#fff', '#ffe14a', '#3fa8ff'][i], 0, 0, 0, i * 1.05, 0.4, 0); return s.build(false); }],
+  haloShot: [() => new Shape().as('chrome').add(new THREE.TorusGeometry(0.42, 0.075, 8, 26).rotateX(1.57), '#ffd45a', 0, 0, 0, 0, 0, 0, 4).lamp(0.1, 0.1, 0.1, '#ffe9a0', 0, 0, 0, 3, 3).build(false)],
+  soulfire: [() => new Shape().as('paint').add(new THREE.SphereGeometry(0.32, 12, 9), '#ffc23a', 0, 0, -0.3, 0, 0, 0, 5).add(new THREE.ConeGeometry(0.34, 1.5, 9).rotateX(1.57), '#ff5210', 0, 0, 0.5, 0, 0, 0, 3.4).lamp(0.2, 0.2, 0.2, '#ff7a1a', 0, 0, 0, 6, 4).build(false)],
+  gate: [() => { const s = new Shape(); for (const k of [-1, 1]) { s.as('steel').rod(0.2, 6.6, '#16181d', k * 8.9, 3.3, 0, 0, 0, 0, 12).rod(0.45, 0.4, '#ffc42e', k * 8.9, 0.2, 0, 0, 0, 0, 14); for (let i = 0; i < 5; i++) s.rod(0.215, 0.35, i % 2 ? '#ee4215' : '#ffc42e', k * 8.9, 1.2 + i * 1.05, 0, 0, 0, 0, 12); s.lamp(0.34, 0.34, 0.34, '#ffc42e', k * 8.9, 6.9, 0, 6, 3); }
+    s.as('paint').box(18.2, 1.5, 0.3, '#16181d', 0, 6.1, 0); for (let i = 0; i < 36; i++) for (const r of [0, 1]) if ((i + r) % 2) s.plain(0.5, 0.25, 0.34, '#f3f5f7', -8.75 + i * 0.5, 6.97 + r * 0.25, 0); s.plain(18, 0.5, 0.3, '#16181d', 0, 7.1, 0).lamp(17.6, 0.1, 0.34, '#ee4215', 0, 5.3, 0, 4, 0);
+    return decal(s.build(false), 'CHECKPOINT', 9, 1.15, 0, 6.1, 0.17, 0, 0, 0, '#ffc42e', null); }],
+  best: [() => { const s = new Shape(), g0 = []; for (const k of [-1, 1]) { s.as('steel').rod(0.07, 5, '#d5dae2', k * 8.8, 2.5, 0, 0, 0, 0, 8).as('cloth').plain(2.2, 1.1, 0.05, '#ee4215', k * 9.9, 4.3, 0).lamp(0.2, 0.2, 0.2, '#ffc42e', k * 8.8, 5.1, 0, 5, 2); g0.push(k); } const g = s.build(false); for (const k of g0) decal(g, 'BEST', 1.9, 0.7, k * 9.9, 4.3, 0.04, 0, 0, 0, '#fff', null); return g; }],
+  ball: [() => { const s = new Shape().as('stone').ball(0.95, '#c79a5c', 0, 0, 0); for (let i = 0; i < 3; i++) s.add(new THREE.TorusGeometry(0.945, 0.035, 6, 30), '#8a6236', 0, 0, 0, i * 1.05, 0.4, 0); for (let i = 0; i < 14; i++) { const a = i * 2.4, y = 1 - (i + 0.5) / 7, r = Math.sqrt(1 - y * y); s.ball(0.13, '#a97c44', Math.cos(a) * r * 0.9, y * 0.9, Math.sin(a) * r * 0.9); } return s.build(false); }],
+  cracker: [() => { const s = new Shape().as('paint'); for (let i = 0; i < 7; i++) for (const k of [-1, 1]) s.rod(0.07, 0.34, '#d8201a', k * 0.12, 0.5 - i * 0.17, 0, 0, 0, k * 0.7, 8).rod(0.074, 0.05, '#ffc42e', k * 0.23, 0.6 - i * 0.17, 0, 0, 0, k * 0.7, 8); return s.lamp(0.16, 0.16, 0.16, '#ffd23f', 0, 0.75, 0, 8, 2).build(false); }],
+  skyrocket: [() => new Shape().as('paint').rod(0.2, 1, '#c4201a', 0, 0, 0, Math.PI / 2, 0, 0, 16).rod(0.205, 0.16, '#ffc42e', 0, 0, -0.3, Math.PI / 2, 0, 0, 16).rod(0.205, 0.16, '#ffc42e', 0, 0, 0.3, Math.PI / 2, 0, 0, 16).add(new THREE.ConeGeometry(0.27, 0.6, 16), '#2f9a55', 0, 0, -0.8, -Math.PI / 2).as('leather').rod(0.03, 2, '#c79a56', 0.16, -0.16, 0.8, Math.PI / 2, 0, 0, 6).lamp(0.26, 0.26, 0.4, '#ffd23f', 0, 0, 0.7, 9, 4).build(false)],
+  shotgunDrop: [drop('shotgun', '#ff9a3a')], katyushaDrop: [drop('katyusha', '#ff4a3a')], fireworksDrop: [drop('fireworks', '#ff5ad0')], staffDrop: [drop('staff', '#4ae8ff')], raygunDrop: [drop('raygun', '#5cff7a')], haloDrop: [drop('halo', '#ffe9a0')], tridentDrop: [drop('trident', '#ff5210')], candyDrop: [drop('candy', '#ff6ad8')], bangusDrop: [drop('bangus', '#4ac8ff')],
+  bigtruck: [bigtruck], mecha: [mecha], barrel: [barrel],
   smgDrop: [drop('smg', '#ffd23f')], bazookaDrop: [drop('bazooka', '#ff7a2a')], rocketDrop: [drop('rocket', '#ff3f3f')], grenadeDrop: [drop('grenade', '#8fe04a')], freezeDrop: [drop('freeze', '#45c4ff')], nukeDrop: [drop('nuke', '#c8ff2a')],
   missile: [missile], kamote: [kamote], wrench: [wrench], mine: [mine], shell: [shell],
 };
 
 Object.keys(FACTORY_PAINT).forEach((id, n) => { FACTORY[id] = FACTORY_PAINT[id].map((c, i) => () => biker(id, c, n + i)); FACTORY[`${id}Ride`] = FACTORY_PAINT[id].map((c) => () => parked(id, c)); });
 
-const SIMPLE = new Set(['cone', 'spikes', 'chicken', 'oil', 'tyre', 'gunship', 'barrel', 'molotov', 'grenade', 'smgDrop', 'bazookaDrop', 'rocketDrop', 'grenadeDrop', 'freezeDrop', 'nukeDrop', 'chopper', 'missile', 'kamote', 'wrench', 'mine', 'shell', 'log', 'ice', 'sand', 'puddle', 'rock']); // one level of detail is enough
+// The powers in the gate: a sign to ride through. And the arrow over the rival to catch
+for (const kind in PERK) FACTORY[`perk_${kind}`] = [() => {
+  const g = new THREE.Group(), t = new THREE.CanvasTexture(perkSign(kind)); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(4.1, 3.28), new THREE.MeshBasicMaterial({ map: t, transparent: true, side: THREE.DoubleSide, fog: false })); m.position.y = 3.5; m.renderOrder = 2;
+  const foot = new THREE.Mesh(new THREE.PlaneGeometry(4.6, 1.1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: PERK[kind][2], transparent: true, opacity: 0.75, depthWrite: false })); foot.position.y = 0.06;
+  g.add(m, foot); g.userData.lamps = []; return g;
+}];
+FACTORY.tag = [() => { const g = new THREE.Group(), m = new THREE.Mesh(new THREE.ConeGeometry(0.5, 1, 4).rotateX(Math.PI), new THREE.MeshBasicMaterial({ color: '#ffc42e', fog: false })); m.position.y = 3.4; g.add(m); g.userData.lamps = []; return g; }];
+const SIMPLE = new Set([...Object.keys(PERK).map((k) => `perk_${k}`), 'tag', 'cone', 'spikes', 'chicken', 'oil', 'tyre', 'gunship', 'barrel', 'molotov', 'grenade', 'smgDrop', 'bazookaDrop', 'rocketDrop', 'grenadeDrop', 'freezeDrop', 'nukeDrop', 'chopper', 'missile', 'kamote', 'wrench', 'mine', 'shell', 'log', 'ice', 'sand', 'puddle', 'rock', 'ball', 'cracker', 'skyrocket', 'shotgunDrop', 'katyushaDrop', 'fireworksDrop', 'staffDrop', 'gate', 'best', 'raygunDrop', 'haloDrop', 'tridentDrop', 'candyDrop', 'goo', 'lava', 'boost', 'meteor', 'fireball', 'harp', 'gumball', 'haloShot', 'soulfire', 'bangusDrop', 'weed', 'shark', 'fish', 'bangusShot']); // one level of detail is enough
 
 // Borrow and return models, so nothing is built twice while riding.
 export class Garage {
   constructor(scene) { this.scene = scene; this.free = {}; this.proto = {}; }
   prototype(key, kind, n) { return (this.proto[key] ||= SIMPLE.has(kind) ? FACTORY[kind][n]() : twoLevels(FACTORY[kind][n])); }
-  // Build everything before the ride, so no wave starts with a stutter
-  *warm() { for (const kind in FACTORY) for (let n = 0; n < FACTORY[kind].length; n++) yield this.prototype(kind + n, kind, n); }
+  *kinds() { for (const kind in FACTORY) for (let n = 0; n < FACTORY[kind].length; n++) yield [kind, n]; }
   take(kind, id) {
     const n = id % FACTORY[kind].length, key = kind + n;
     let m = this.free[key]?.pop();

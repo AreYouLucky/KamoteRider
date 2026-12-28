@@ -63,11 +63,15 @@ export const buzz = {
     try { navigator.vibrate(ms); } catch { /* not allowed here */ }
   },
   feel(e, sim) {
-    if (e.type === 'hit') this.play(Math.min(220, 45 + e.damage * 4), 3);
+    if (e.type === 'fling') this.play(e.counter ? [60, 30, 90] : 55, 2);
+    else if (e.type === 'slam') this.play(80, 2);
+    else if (e.type === 'hit') this.play(Math.min(220, 45 + e.damage * 4), 3);
     else if (e.type === 'over') this.play([220, 60, 120, 60, 320], 5);
     else if (e.type === 'bump') this.play(25 + e.power * 45, 2);
     else if (e.type === 'eject' || (e.type === 'land' && e.bad)) this.play(120, 3);
     else if (e.type === 'land' || (e.type === 'kick' && e.hit)) this.play(35, 1);
+    else if (e.type === 'gate') this.play([30, 40, 30], 1);
+    else if (e.type === 'trick') this.play(20, 1);
     else if (e.type === 'nuke') this.play([400, 50, 250], 4);
     else if (e.type === 'boom' && Math.abs(e.d - sim.p.d) < 22) this.play(40 + e.size * 40, 2);
   },

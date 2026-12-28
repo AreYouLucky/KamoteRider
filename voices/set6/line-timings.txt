@@ -1,0 +1,81 @@
+Start-end seconds of each spoken line. Lines are 1.5 s apart; pauses inside a line are under 0.75 s.
+rider-6.mp3
+0.00-2.97 I'm Superman! Lipaaad!
+4.47-6.50 Look, Ma! No hands!
+8.00-11.96 Baligtad ang mundo! Wooh, nahihilo ako!
+13.46-16.70 Statue of Liberty! Pero pogi!
+18.20-20.68 Sayaw muna, mga besh!
+22.18-27.22 Aray ko! My likod! My beautiful likod!
+28.72-30.87 Hoy! Who turned on the gravity?!
+32.37-35.23 Checkpoint, baby! Tuloy ang ligaya!
+36.73-39.06 Ang bilis ko! Did you see that?!
+40.56-43.31 No scratch! Still pogi!
+44.81-47.24 I'm alive! Isa pa! Isa pa!
+48.74-51.30 Hindi pa tapos 'to! Promise!
+52.80-56.52 Wow, America! Nasaan ang Jollibee?!
+58.02-61.98 Ang l-l-lamig! Naka-tsinelas lang ako!
+63.48-66.05 Hello, China! Pasalubong please!
+67.55-71.41 Egypt... ang init... halo-halo, please...
+72.91-75.46 Bear! Bear! Totoong bear!
+76.96-80.99 Aww, panda! So cute! Tabi!
+82.49-84.78 Camel?! Bakit may camel?!
+86.28-89.19 Muntik na 'yon! My heart!
+90.69-94.00 Kuya, 'yung side mirror mo, bye-bye!
+95.50-97.21 Busina naman diyan, boss!
+98.71-101.19 Pahinga ka muna, Sir! Good night!
+102.69-104.77 Next, please!
+106.27-110.88 Sir, may exam po ako! Math pa!
+112.38-115.22 Sir, it's not me! It's the motor!
+116.72-120.24 Boss? Sino'ng boss?! Ang laki!
+121.74-124.87 Tita, nasa library po ako! Shhh!
+126.37-128.00 Bahala na si Batman!
+129.50-131.70 Hindi ako 'to! Kakambal ko 'to!
+133.20-135.67 No brakes! Wala akong preno!
+137.17-139.00 Oh, keep the change!
+140.50-142.61 Pahiram muna, ha! Thank you po!
+144.11-146.20 Mommy! Nanay ko po!
+147.70-151.48 Hello? Tita? Choppy ka! Krrrk! Choppy!
+152.98-154.62 Wooohooo!
+156.12-157.43 Hiyaaa!
+158.93-159.96 Arrrgh!
+161.46-162.51 Ughhh!
+164.01-166.99 Aray! Aray! Aray!
+168.49-170.30 Aaaaaahhhh!
+police-6.mp3
+0.00-3.56 Stop! Stop in the name of... basta, stop!
+5.06-7.26 Pulis 'to! You cannot escape!
+8.76-12.03 Attention, all units! May kamote, naka-motor!
+13.53-16.85 Hinto! Last warning na 'yan! Last na talaga!
+18.35-21.43 Man down! Man down! Tawag ng ambulansya!
+22.93-26.06 Bagong motor 'yon! Hulugan pa 'yon!
+27.56-28.85 Ano 'yan, circus?!
+30.35-32.81 Bumaba ka diyan! That is illegal!
+34.31-36.91 Lumusot na naman! Follow that kamote!
+38.41-41.99 Ubos na... ang pasensya... KO!
+43.49-46.18 Release everything. Pati 'yung tangke.
+47.68-51.19 Nasa ibang bansa na siya?! How?! Paano?!
+52.69-55.43 Buhay pa siya?! Impossible!
+56.93-60.25 Huli ka, balbon! You're finished!
+61.75-64.02 Hinto! Don't you try me, ha!
+65.52-67.35 All units! Hulihin 'yan!
+68.85-71.14 Harangan n'yo! Block him! Block him!
+72.64-74.86 Backup! Backup! Bilisan n'yo!
+76.36-77.93 Chopper! Sundan mo 'yan!
+79.43-82.40 No helmet! No license! No brain!
+83.90-85.87 Baba! Dapa! Hands up!
+87.37-88.40 Aaagh!
+89.90-92.61 Aray ko, Mommy!
+tita-6.mp3
+0.00-1.82 Gobas ka na naman...
+3.32-6.43 Bakit nasa abroad ka?! May pasok ka bukas!
+7.93-11.15 I saw you on Facebook! Nakatayo ka sa motor!
+12.65-15.50 You are not Superman! Bumaba ka riyan!
+17.00-19.82 Sino'ng magbabayad niyan?! Me?! Ako?!
+21.32-23.92 Three hours na! Nasaan ang suka ko?!
+25.42-29.73 Kapag nahuli ka, don't call me! Don't call me!
+31.23-35.07 Ang pinsan mo, nurse na sa Canada! Ikaw, ano ka?!
+36.57-40.38 Pasalubong ko, ha, chocolate. Pero humanda ka pa rin!
+41.88-44.24 Motor ng tito mo 'yan! Lagot ka!
+45.74-49.61 Nasunog na ang sinaing! Because of you!
+51.11-53.73 Pag-uwi mo, humanda ka sa akin.
+55.23-57.30 Hoy! Don't you hang up on me!

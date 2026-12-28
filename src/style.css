@@ -31,11 +31,6 @@ body.mad #ragerow small { color: #fff; } body.mad #flash::before { content: ''; 
 @media (prefers-reduced-motion: reduce) { body.mad #flash::before { animation: none; } }
 .touch #ragerow { margin-top: 4px; } .touch #ragerow small { display: none; } .touch #ragerow .bar { height: 5px; }
 #lane { color: var(--yellow); font-size: 20px; min-height: 1.4em; }
-#waves { position: absolute; left: 50%; transform: translateX(-50%); display: flex; gap: 8px; padding: 0; list-style: none; }
-#waves li { width: 46px; padding: 7px 6px; background: rgba(12, 13, 16, .55); opacity: .6; }
-#waves svg { display: block; width: 100%; fill: none; stroke: var(--paper); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
-#waves .past { background: var(--steel); opacity: 1; }
-#waves .now { background: var(--red); opacity: 1; animation: pulse .5s 4 alternate; }
 @keyframes pulse { to { transform: scale(1.18); } }
 #pause { position: absolute; right: max(20px, var(--sr)); width: 48px; height: 48px; background: rgba(12, 13, 16, .55); pointer-events: auto; font: italic 900 expanded 18px Archivo, sans-serif; }
 #cam { position: absolute; right: calc(max(20px, var(--sr)) + 56px); width: 48px; height: 48px; padding: 10px; background: rgba(12, 13, 16, .55); pointer-events: auto; }
@@ -64,19 +59,15 @@ body.mad #ragerow small { color: #fff; } body.mad #flash::before { content: ''; 
 .note.big { font-size: 24px; color: var(--yellow); }
 @keyframes rise { from { opacity: 1; margin-top: 0; } 60% { opacity: 1; } to { opacity: 0; margin-top: -70px; } }
 
-#banner { position: fixed; top: 17%; left: 50%; transform: translateX(-50%); width: max-content; max-width: 92cqw; text-align: center; pointer-events: none; opacity: 0; }
-#banner.show { animation: banner 3s ease-out forwards; }
-#banner strong { display: block; font: italic 900 expanded clamp(24px, 4.6cqw, 46px)/1.1 Archivo, sans-serif; background: var(--steel); padding: 8px 22px; }
-#banner.alert strong { background: var(--red); }
-#banner span { display: inline-block; background: var(--ink); padding: 6px 16px; font-size: 20px; }
-@keyframes banner { 0% { opacity: 0; transform: translateX(-50%) scale(1.25); } 8%, 82% { opacity: 1; transform: translateX(-50%); } 100% { opacity: 0; transform: translateX(-50%); } }
+#banner { position: fixed; top: max(20px, var(--st)); left: 50%; transform: translateX(-50%); display: flex; align-items: baseline; gap: 12px; width: max-content; max-width: 56cqw; padding: 5px 16px 6px; background: rgba(12, 13, 16, .62); border-left: 3px solid var(--paper); pointer-events: none; opacity: 0; }
+#banner.show { animation: banner 2.6s ease-out forwards; }
+#banner strong { font: italic 900 expanded 19px/1.2 Archivo, sans-serif; white-space: nowrap; } #banner span { font-size: 16px; line-height: 1.25; opacity: .85; }
+#banner.alert { border-color: var(--accent); } #banner.gift { border-color: var(--yellow); }
+@keyframes banner { 0%, 100% { opacity: 0; } 8%, 85% { opacity: 1; } }
 
 @container stage (max-width: 700px) {
-  #waves { top: auto; left: 16px; right: auto; transform: none; margin-top: 134px; gap: 4px; }
-  #waves li { width: 34px; padding: 5px 4px; }
-  #banner { top: 27%; }
 }
-@media (prefers-reduced-motion: reduce) { #flash.on::after, #waves .now { animation-duration: .01s; } }
+@media (prefers-reduced-motion: reduce) { #flash.on::after { animation-duration: .01s; } }
 
 /* Weapons */
 #arsenal { position: absolute; right: max(20px, var(--sr)); bottom: max(18px, var(--sb)); display: grid; gap: 4px; font-size: 19px; }
@@ -92,14 +83,13 @@ body.frozen #flash::before { content: ''; position: fixed; inset: 0; background:
 #white { position: fixed; inset: 0; pointer-events: none; background: #fff8e6; opacity: 0; }
 #white.on { animation: white 1.3s ease-out; }
 @keyframes white { 0% { opacity: .85; } 15% { opacity: .7; } 100% { opacity: 0; } }
-#banner.gift strong { background: var(--yellow); color: var(--ink); text-shadow: none; }
 @media (prefers-reduced-motion: reduce) { #white.on { animation-duration: .5s; opacity: 0; } }
 
 /* Stars, bosses, stolen rides */
 #stars { display: flex; gap: 2px; font: italic 900 expanded 22px/1 Archivo, 'Segoe UI Symbol', sans-serif; margin-top: 5px; }
 #stars i { font-style: normal; color: rgba(243, 245, 247, .28); text-shadow: none; }
 #stars i.on { color: var(--yellow); text-shadow: 0 2px 0 var(--ink); animation: pulse .22s 4 alternate; }
-#boss { position: absolute; left: 50%; top: 76px; width: min(420px, 60cqw); transform: translateX(-50%); text-align: center; font: italic 900 expanded 18px/1.3 Archivo, sans-serif; }
+#boss { position: absolute; left: 50%; top: 66px; width: min(420px, 60cqw); transform: translateX(-50%); text-align: center; font: italic 900 expanded 18px/1.3 Archivo, sans-serif; }
 #boss .bar { height: 14px; } #bosshp { background: var(--red) !important; }
 #steal { position: absolute; left: 0; top: 0; display: flex; align-items: center; gap: 8px; padding: 5px 12px 5px 6px; white-space: nowrap; background: var(--yellow); color: var(--ink); text-shadow: none; font-size: 21px; }
 #steal kbd { font: italic 900 expanded 17px/28px Archivo, sans-serif; width: 30px; text-align: center; background: var(--ink); color: var(--yellow); }
@@ -111,6 +101,7 @@ body.frozen #flash::before { content: ''; position: fixed; inset: 0; background:
 #bubble.on { opacity: 1; } #bubble b { font-weight: inherit; opacity: .5; transition: opacity .08s; } #bubble b.said { opacity: 1; }
 #bubble small { font: italic 900 expanded 13px/1 Archivo, sans-serif; color: #ff9a4a; margin-right: 8px; }
 #bubble.police small { color: #7fb0ff; } #bubble.tita small { color: #ff8fc0; }
+#bubble.tita small::before { content: ''; display: inline-block; width: .5em; height: .95em; margin-right: .5em; vertical-align: -.14em; border: .11em solid currentColor; border-radius: .16em; } #bubble.ringing small::before { animation: ring .09s infinite alternate; } @keyframes ring { from { transform: rotate(-12deg); } to { transform: rotate(12deg); } }
 .touch #bubble { bottom: max(6px, var(--sb)); max-width: min(300px, 38cqw); padding: 2px 9px 3px; font-size: 14px; } .touch #bubble small { font-size: 10px; margin-right: 6px; }
 
 @container stage (max-width: 700px) { #boss { top: 84px; left: auto; right: 16px; width: 46cqw; transform: none; font-size: 14px; } }
@@ -155,18 +146,12 @@ body.frozen #flash::before { content: ''; position: fixed; inset: 0; background:
 .touch #scorebox { padding: 6px 10px 2px; max-width: 176px; } .touch #score { font-size: 20px; } .touch #lane { min-height: 0; font-size: 15px; white-space: nowrap; }
 .touch #gauges { left: calc(max(20px, var(--sl)) + 186px); top: max(14px, var(--st)); bottom: auto; width: 112px; gap: 3px; }
 .touch #gauges label { grid-template-columns: 44px 1fr; font-size: 15px; line-height: 1.1; } .touch #speedo span { font-size: 26px; } .touch #speedo small { font-size: 15px; }
-.touch #waves { left: auto; right: calc(max(20px, var(--sr)) + 118px); transform: none; margin: 0; gap: 3px; } .touch #waves li { width: 27px; padding: 4px 3px; }
 .touch #arsenal kbd, .touch #arsenal div:not(:first-child) { display: none; }
 .touch #arsenal { bottom: auto; top: calc(max(16px, var(--st)) + 32px); right: calc(max(20px, var(--sr)) + 118px); }
 .touch #arsenal div:first-child { min-width: 0; display: flex; font-size: 16px; padding: 3px 10px; }
 .touch #boss { top: 84px; left: 50%; width: 32cqw; transform: translateX(-50%); font-size: 14px; }
-/* On a phone the news is small and stays up in the sky, clear of the road */
-.touch #banner { top: 114px; } .touch #banner strong { font-size: 16px; padding: 3px 12px 4px; } .touch #banner span { font-size: 13px; padding: 2px 9px 3px; } .touch #banner.show { animation-name: news; animation-duration: 2.1s; }
-@keyframes news { 0%, 100% { opacity: 0; } 8%, 85% { opacity: .92; } }
+.touch #banner { padding: 2px 10px 3px; } .touch #banner strong { font-size: 13px; } .touch #banner span { font-size: 12px; }
 .touch #bust { bottom: 34%; font-size: 16px; }
-#tail { position: absolute; left: 50%; bottom: max(26px, var(--sb)); transform: translateX(-50%); display: flex; align-items: center; gap: 8px; padding: 4px 12px; background: rgba(12, 13, 16, .55); font-size: 19px; line-height: 1.2; font-variant-numeric: tabular-nums; }
-#tail svg { width: 30px; fill: currentColor; } #tail b { font: inherit; min-width: 86px; } #tail.hot { background: var(--red); }
-.touch #tail { bottom: auto; top: calc(max(16px, var(--st)) + 32px); font-size: 16px; padding: 3px 10px; }
 
 /* A turned page: the game moves the lists itself, because the browser takes the finger's direction from the glass */
 .turned .scroll, .turned .panel.mid, .turned #rack, .turned #rack * { touch-action: none; }
@@ -180,4 +165,40 @@ body.frozen #flash::before { content: ''; position: fixed; inset: 0; background:
 .touch #turns { top: calc(max(16px, var(--st)) + 70px); left: calc(max(20px, var(--sl)) + 182px); }
 .touch #turns canvas { width: 71px; height: 90px; } .touch #turns b { font-size: 18px; padding-bottom: 24px; } .touch #turns small { left: 75px; bottom: 2px; font-size: 18px; }
 
-.touch #banner.boss strong { display: none; } .touch #boss .bar { height: 8px; }
+
+/* The clean phone screen: score and health left, speed right, the road free */
+.touch #scorebox { display: grid; grid-template-columns: auto auto; justify-content: start; align-items: baseline; column-gap: 10px; min-width: 130px; max-width: none; padding: 0; background: none; }
+.touch #score { font-size: 22px; } .touch #multrow { margin: 0; } .touch #mult { font-size: 16px; } .touch #multrow .bar, .touch #lane { display: none; }
+.touch #stars { grid-column: 1 / -1; margin-top: 3px; font-size: 15px; }
+.touch #gauges { position: static; display: block; width: auto; } .touch #gauges > * { position: absolute; }
+.touch #speedo { top: calc(max(14px, var(--st)) + 6px); right: calc(max(20px, var(--sr)) + 122px); } .touch #speedo span { font-size: 26px; } .touch #speedo small { font-size: 12px; margin-left: 4px; }
+.touch #gauges label { left: max(20px, var(--sl)); top: calc(max(16px, var(--st)) + 50px); width: 126px; font-size: 0; display: block; } .touch #gauges label > span { display: none; } .touch #gauges label .bar { height: 7px; }
+.touch #gauges label:last-child { display: none; } .touch #gauges #stolen { top: calc(max(16px, var(--st)) + 61px); }
+.touch #ragerow { position: absolute; top: 72px; left: 0; width: 126px; margin: 0; } .touch #ragerow .bar { height: 4px; } #ragerow.none { visibility: hidden; }
+.touch #turns { top: max(12px, var(--st)); left: calc(max(20px, var(--sl)) + 172px); } .touch #turns canvas { width: 60px; height: 76px; } .touch #turns b, .touch #turns small { display: none; }
+.touch #boss { top: calc(max(16px, var(--st)) + 8px); width: 26cqw; } .touch #bossname { display: none; } .touch #boss .bar { height: 6px; }
+.touch #icebar { top: calc(max(16px, var(--st)) + 22px); width: 26cqw; margin-left: -13cqw; height: 4px; }
+.touch #bust { bottom: auto; top: calc(max(16px, var(--st)) + 34px); font-size: 14px; padding: 4px 12px 6px; } .touch #bust span { display: none; }
+.touch #arsenal, .touch #steal { display: none; } .touch .note { font-size: 13px; } .touch .note.big { font-size: 15px; }
+.touch #pads [data-act=nitro]::before { content: ''; position: absolute; inset: -8px; border-radius: 50%; background: conic-gradient(#5fc8ff calc(var(--fill, 1) * 1turn), rgba(12, 13, 16, .5) 0); -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 6px), #000 calc(100% - 5px)); mask: radial-gradient(farthest-side, transparent calc(100% - 6px), #000 calc(100% - 5px)); }
+/* Words on a phone only when the sound is off. A call from tita shows a small sign. */
+.touch:not(.silent) #bubble:not(.tita) { display: none; } .touch:not(.silent) #bubble.tita { font-size: 0; } .touch:not(.silent) #bubble.tita small { margin: 0; font-size: 11px; } .touch:not(.silent) #bubble b { display: none; }
+
+/* An officer is in reach of a kick: yellow. About to ram: red and pulsing, the moment for a counter */
+.touch #pads button.ready { box-shadow: 0 0 0 4px var(--yellow); }
+.touch #pads button.now { box-shadow: 0 0 0 7px #ff3a1c; background: #ff3a1c; animation: pulse .16s infinite alternate; }
+#kickrow.ready { background: var(--yellow); color: var(--ink); } #kickrow.now { background: #ff3a1c; color: #fff; }
+#scorebox[data-tier="1"] #mult { color: #ffc42e; } #scorebox[data-tier="2"] #mult { color: #ff8a1c; } #scorebox[data-tier="3"] #mult, #scorebox[data-tier="4"] #mult { color: #ff3a1c; }
+#scorebox[data-tier="2"] #mult { font-size: 30px; } #scorebox[data-tier="3"] #mult, #scorebox[data-tier="4"] #mult { font-size: 36px; }
+.touch #scorebox[data-tier="2"] #mult { font-size: 21px; } .touch #scorebox[data-tier="3"] #mult, .touch #scorebox[data-tier="4"] #mult { font-size: 25px; }
+
+/* What to go for now: one line, always in the same place */
+#aim { position: absolute; left: 50%; top: max(18px, var(--st)); transform: translateX(-50%); display: flex; align-items: baseline; gap: 10px; padding: 5px 14px 6px; background: rgba(12, 13, 16, .62); border-bottom: 3px solid var(--yellow); font: italic 800 18px/1.1 Archivo, sans-serif; white-space: nowrap; }
+#aim b { color: var(--yellow); font-weight: 900; font-variant-numeric: tabular-nums; } #aim b:empty { display: none; } #aim.done { border-color: var(--green); }
+#banner { top: calc(max(20px, var(--st)) + 44px); }
+.touch #aim { top: max(8px, var(--st)); font-size: 13px; padding: 3px 10px 4px; border-bottom-width: 2px; }
+#perks { position: absolute; left: max(20px, var(--sl)); top: calc(max(16px, var(--st)) + 300px); display: grid; grid-template-columns: repeat(3, 34px); gap: 6px; }
+#perks i { position: relative; display: block; width: 34px; height: 34px; padding: 6px; background: rgba(12, 13, 16, .62); } #perks svg { display: block; width: 100%; fill: currentColor; } #perks b { position: absolute; right: 2px; bottom: 0; font: 900 13px/1 Archivo, sans-serif; color: #fff; }
+.touch #perks { top: calc(max(16px, var(--st)) + 80px); display: flex; gap: 4px; } .touch #perks i { width: 22px; height: 22px; padding: 4px; } .touch #perks b { font-size: 10px; right: 1px; }
+.touch #boss { top: calc(max(8px, var(--st)) + 30px); } .touch #icebar { top: calc(max(8px, var(--st)) + 40px); } .touch #bust { top: calc(max(8px, var(--st)) + 48px); } #boss { top: 74px; }
+#quick { position: fixed; left: 50%; bottom: 14%; transform: translateX(-50%); padding: 16px 34px; background: var(--red); color: #fff; font: italic 900 expanded 24px/1 Archivo, sans-serif; z-index: 6; } #quick[hidden] { display: none; }

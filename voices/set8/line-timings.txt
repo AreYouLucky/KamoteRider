@@ -1,0 +1,3 @@
+Start-end seconds of the spoken line.
+rider-8.mp3
+0.00-5.84 Dagat na 'to ah! May pating! Hindi ako marunong lumangoy!

@@ -44,7 +44,7 @@ function puffs(N) {
 
 const PAINT = (steps) => `
   precision highp sampler3D;
-  varying vec2 vUv; uniform vec3 top, low, cloud, sunTint; uniform float cover, puff, sunUp, dust, time; uniform sampler3D puffMap;
+  varying vec2 vUv; uniform vec3 top, low, cloud, sunTint; uniform float odd, cover, puff, sunUp, dust, time; uniform sampler3D puffMap;
   const vec3 SUN = ${v3(SUN)};
   const vec3 RAY = vec3(.0058, .0135, .0331);
   // How much air lies along a ray, thin (x) and dusty (y), up to the edge of the air
@@ -79,7 +79,7 @@ const PAINT = (steps) => `
     float s = vUv.x * 2. - 1., az = 3.14159265 * (.35 * s + .65 * s * s * s), el = vUv.y * vUv.y * 1.5707963;
     vec3 d = vec3(sin(az) * cos(el), sin(el), -cos(az) * cos(el));
     vec3 flatSky = mix(low, top, pow(smoothstep(0., .6, d.y), .55));
-    vec3 c = mix(air(normalize(d + vec3(0., .012, 0.))), flatSky, .18 + cover * .72);
+    vec3 c = mix(air(normalize(d + vec3(0., .012, 0.))), flatSky, max(.18 + cover * .72, odd)); // odd: a sky of another world, painted instead of scattered
     float mu = max(dot(d, SUN), 0.), clear = 1., g = .55;
     // The clouds, between 1.4 and 3.3 km up
     if (d.y > .02 && puff > .02) {
@@ -115,7 +115,7 @@ export class Sky {
     this.renderer = renderer;
     this.W = light ? 768 : 1536; this.H = light ? 224 : 448;
     this.strips = light ? 32 : 32;
-    this.look = { top: { value: new THREE.Color() }, low: { value: new THREE.Color() }, cloud: { value: new THREE.Color() }, sunTint: { value: new THREE.Color() }, cover: { value: 0 }, puff: { value: 0 }, sunUp: { value: 0.2 }, dust: { value: 1 }, time: { value: 0 }, puffMap: { value: puffs(light ? 40 : 56) } };
+    this.look = { top: { value: new THREE.Color() }, low: { value: new THREE.Color() }, cloud: { value: new THREE.Color() }, sunTint: { value: new THREE.Color() }, odd: { value: 0 }, cover: { value: 0 }, puff: { value: 0 }, sunUp: { value: 0.2 }, dust: { value: 1 }, time: { value: 0 }, puffMap: { value: puffs(light ? 40 : 56) } };
     const make = () => { const t = new THREE.WebGLRenderTarget(this.W, this.H, { type: THREE.HalfFloatType, depthBuffer: false, wrapS: THREE.RepeatWrapping }); t.scissorTest = true; return t; };
     this.old = make(); this.now = make(); this.next = make();
     this.page = new THREE.Scene();
@@ -128,14 +128,23 @@ export class Sky {
 
     this.dome = new THREE.Mesh(new THREE.SphereGeometry(420, 32, 20), new THREE.ShaderMaterial({
       side: THREE.BackSide, depthWrite: false, fog: false,
-      uniforms: { a: { value: null }, b: skyNow, f: { value: 0 }, air: { value: new THREE.Color() }, cover: this.look.cover, wisps: { value: cloudMap() } },
+      uniforms: { a: { value: null }, b: skyNow, f: { value: 0 }, air: { value: new THREE.Color() }, cover: this.look.cover, space: { value: 0 }, wisps: { value: cloudMap() } },
       vertexShader: 'varying vec3 v; void main(){ v = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.); }',
-      fragmentShader: `varying vec3 v; uniform sampler2D a, b, wisps; uniform float f, cover; uniform vec3 air; ${TO_UV}
+      fragmentShader: `varying vec3 v; uniform sampler2D a, b, wisps; uniform float f, cover, space; uniform vec3 air; ${TO_UV}
         void main(){ vec3 d = normalize(v); vec2 q = skyUv(d);
         vec4 c = mix(textureLod(a, q, 0.), textureLod(b, q, 0.), f);
         float s = max(dot(d, ${v3(SUN)}), 0.);
         c.rgb *= 1. + (texture2D(wisps, d.xz / (d.y + .2) * .6).g - .5) * .16 * (1. - c.a); // the finest wisps
         c.rgb += (vec3(1., .66, .34) * (pow(s, 9.) * .16 + pow(s, 70.) * .4) + vec3(1., .86, .62) * pow(s, 1700.) * 11. * c.a) * (1. - cover * .92) * (.35 + .65 * c.a);
+        if (space > .01) { // stars, and a planet with rings
+          vec3 g = floor(d * 90.); vec3 r = fract(sin(vec3(dot(g, vec3(127.1, 311.7, 74.7)), dot(g, vec3(269.5, 183.3, 246.1)), dot(g, vec3(113.5, 271.9, 124.6)))) * 43758.5);
+          c.rgb += space * c.a * step(.965, r.x) * smoothstep(.38, .05, length(fract(d * 90.) - .3 - r * .4)) * (1.2 + 3. * r.y) * mix(vec3(.6, .85, 1.), vec3(1., .7, .95), r.z) * smoothstep(.05, .3, d.y);
+          vec3 P = normalize(vec3(-.42, .40, -1.)), X = normalize(cross(vec3(.25, 1., 0.), P)), Y = cross(P, X); vec2 u = vec2(dot(d, X), dot(d, Y)) / .15; float r2 = dot(u, u), front = step(0., dot(d, P));
+          float ball = smoothstep(1.02, .98, r2) * front; vec3 n = vec3(u, sqrt(max(1. - r2, 0.)));
+          vec3 skin = mix(vec3(.95, .42, .30), vec3(1., .78, .45), .5 + .5 * sin(u.y * 13. + sin(u.x * 3.) * 1.2)) * (.12 + 1.1 * max(dot(n, normalize(vec3(.7, .45, .5))), 0.));
+          float q = length(vec2(u.x, u.y * 3.6)), ring = smoothstep(1.3, 1.36, q) * smoothstep(2.15, 2.08, q) * (.45 + .4 * sin(q * 26.)) * front * (1. - ball * step(0., u.y));
+          c.rgb = mix(c.rgb, skin, ball * space * .96 * c.a); c.rgb = mix(c.rgb, vec3(.75, .9, 1.), ring * space * .8 * c.a);
+        }
         gl_FragColor = vec4(mix(c.rgb, air, exp(-max(d.y, 0.) * 15.)), 1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -159,7 +168,7 @@ export class Sky {
     const u = this.look;
     if (this.fresh || this.strip === 0) { // one sky is painted with one set of values
       for (const k of ['top', 'low', 'cloud', 'sunTint']) u[k].value.copy(look[k]);
-      for (const k of ['cover', 'puff', 'sunUp', 'dust']) u[k].value = look[k];
+      for (const k of ['odd', 'cover', 'puff', 'sunUp', 'dust']) u[k].value = look[k];
       u.time.value = time;
     }
     if (this.fresh) { this.fresh = false; this.strip = 0; for (const t of [this.old, this.now]) this.paint(t, 0, 1); }
@@ -167,7 +176,7 @@ export class Sky {
     this.strip++;
     const d = this.dome.material.uniforms;
     d.a.value = this.old.texture; skyNow.value = this.now.texture; d.f.value = this.strip / this.strips;
-    d.air.value.copy(air);
+    d.air.value.copy(air); d.space.value = look.space || 0;
     if (this.strip === this.strips) { [this.old, this.now, this.next] = [this.now, this.next, this.old]; this.strip = 0; d.a.value = this.old.texture; skyNow.value = this.now.texture; d.f.value = 0; }
   }
 }
