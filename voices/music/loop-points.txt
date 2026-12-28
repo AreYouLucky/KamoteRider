@@ -1,0 +1,5 @@
+Music loops, all 160 BPM, 4/4 (1 bar = 1.5 s). Each file has 0.5 s of extra music before and after the loop.
+In WebAudio set source.loop=true, loopStart=0.5, loopEnd as below, and start playback at offset 0.5.
+chase.mp3: loopStart 0.5, loopEnd 36.5 (36 s loop, 24 bars)
+hot.mp3: loopStart 0.5, loopEnd 36.5 (36 s loop, 24 bars)
+boss.mp3: loopStart 0.5, loopEnd 48.5 (48 s loop, 32 bars)

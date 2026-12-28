@@ -1,5 +1,6 @@
-// Engine, tyres, guns and music are made here with Web Audio. Voices, screams, horns, sirens and blasts are recordings from clips.js.
+// Engine, tyres and guns are made here with Web Audio. The music is in tune.js; the drums at the end only play without it. Voices, screams, horns, sirens and blasts are recordings from clips.js.
 import { CLIPS, LOOPS } from './clips.js';
+import { Tune } from './tune.js';
 // Each bike has its own voice: k = pitch, gears = how far the revs swing, g = loudness, wave of the two tones, f = brightness, lump = uneven beat
 const loudness = (b) => { // of a recorded line, every 30 ms
   const x = b.getChannelData(0), n = Math.round(b.sampleRate * 0.03), now = [], said = []; let sum = 0, top = 0.001;
@@ -16,7 +17,7 @@ const VOICE = {
 };
 const RADIO = 0.44; // the overdrive makes it loud already
 export class Sound {
-  constructor() { this.muted = false; this.lines = new Map(); this.clips = new Map(); }
+  constructor() { this.muted = false; this.tune = new Tune(); this.lines = new Map(); this.clips = new Map(); }
   // Unpack all recordings on the loading screen. This works before the player has touched anything.
   async unpack(tell) {
     const A = window.OfflineAudioContext || window.webkitOfflineAudioContext; if (!A) return;
@@ -67,6 +68,7 @@ export class Sound {
     scrape.connect(band).connect(this.tGain); scrape.start();
     this.qGain = this.gain(0); this.squeal = c.createOscillator(); this.squeal.type = 'triangle'; this.squeal.frequency.value = 1250; this.squeal.connect(this.qGain); this.squeal.start();
     this.record();
+    this.tune.wire(c, this.duck);
     this.beat = 0;
     this.nextBeat = c.currentTime + 0.1;
   }
@@ -297,7 +299,8 @@ export class Sound {
     const load = Math.abs(p.load || 0);
     set(this.tGain.gain, live ? 0.16 * p.drag + 0.5 * p.grind : 0); set(this.tFilter.frequency, p.grind ? 3400 : 1500 + p.v * 14);
     set(this.qGain.gain, live && !p.y ? Math.min(0.07, p.slip * 0.2) : 0); set(this.squeal.frequency, 1150 + p.slip * 260 + Math.sin(t * 47) * 60);
-    if (!live) { this.nextBeat = t + 0.05; return; }
+    const tune = this.tune.update(sim, live, !!this.saying, !!sim.over);
+    if (!live || tune) { this.nextBeat = t + 0.05; return; }
     // Drums and bass; each wave adds a layer
     const st = sim.stage, sixteenth = 60 / (128 + st * 5) / 4;
     while (this.nextBeat < t + 0.12) {

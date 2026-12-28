@@ -584,6 +584,13 @@ function talk(on) {
 }
 try { if (localStorage.getItem('kamote-rider-voices') === 'off') talk(false); } catch { /* on */ }
 $('talk').addEventListener('click', () => talk(!voice.on));
+function music(on) {
+  sound.tune.on = on;
+  $('music').setAttribute('aria-pressed', on); $('music').lastElementChild.textContent = on ? 'On' : 'Off';
+  try { localStorage.setItem('kamote-rider-music', on ? 'on' : 'off'); } catch { /* not remembered */ }
+}
+try { if (localStorage.getItem('kamote-rider-music') === 'off') music(false); } catch { /* on */ }
+$('music').addEventListener('click', () => music(!sound.tune.on));
 // Auto fire: on by itself on phones, off with a keyboard. The choice is remembered.
 let autoFire = touch;
 function setAuto(on) {
@@ -622,12 +629,12 @@ addEventListener('keydown', (e) => {
 addEventListener('blur', () => pause(true));
 document.addEventListener('visibilitychange', () => document.hidden && pause(true));
 
-if (import.meta.env.DEV) window.game = { garage, missions, replay, voice, rerun, show, get sim() { return sim; }, view, begin, finish, onEvent, goOn, get mode() { return mode; }, set mode(v) { mode = v; }, hud };
+if (import.meta.env.DEV) window.game = { sound, garage, missions, replay, voice, rerun, show, get sim() { return sim; }, view, begin, finish, onEvent, goOn, get mode() { return mode; }, set mode(v) { mode = v; }, hud };
 show('home');
 // Everything a ride needs is built, sent to the graphics chip and unpacked now, behind the loading screen
 const models = [...view.warm()];
 for (const [i, make] of models.entries()) { make(); at(0.4 + 0.35 * i / models.length); await pace(); }
-await Promise.all([sound.unpack((f) => at(0.75 + 0.1 * f)), breathe()]);
+await Promise.all([sound.unpack((f) => at(0.75 + 0.1 * f)), sound.tune.unpack(), breathe()]);
 await view.ready(sim, (f) => at(0.85 + 0.14 * f));
 requestAnimationFrame(frame);
 requestAnimationFrame(() => requestAnimationFrame(loaded));

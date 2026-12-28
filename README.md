@@ -50,3 +50,5 @@ Sound: `src/audio.js` plays everything, `src/voice.js` holds the spoken lines an
 Files: `look.js` film colours, haze, light through leaves, `shape.js` modelling kit, `textures.js` painted surfaces, `fx.js` smoke, glow and rain, `sim.js` rules, `view.js` drawing and camera, `models.js` vehicles, `cockpit.js` handlebars, dashboard and mirrors, `city.js` street, highway and sky, `audio.js` sound, `input.js` controls, `main.js` screens and score.
 
 Leaderboard: run `supabase/leaderboard.sql` once in the SQL editor of the Supabase project. Copy `.env.example` to `.env` and fill in `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY`; in Vercel set the same two under Environment Variables and deploy again after a change. `src/online.js` reads them. Never put a secret key in the game. Rows can be removed in the table `kamote_scores`.
+
+Music: `src/tune.js` fades between chase, hot (many police) and boss; `LOUD` and `mood` set how loud and when. The tracks are in `voices/music`, and `node voices/music.mjs <scratch folder>` turns them into `src/music.js`.
