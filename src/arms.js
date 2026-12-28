@@ -8,18 +8,18 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 export const GUNS = {
   none: { name: 'No weapon', gap: 0.42, ammo: Infinity }, // every ride starts with the feet only: fire kicks too
   pistol: { name: 'Pistol', gap: 0.3, dmg: 1, ammo: Infinity },
-  smg: { name: 'Machine gun', gap: 0.085, dmg: 0.7, ammo: 60 },
-  bazooka: { name: 'Bazooka', gap: 0.75, ammo: 4 },
-  rocket: { name: 'Homing rockets', gap: 0.42, ammo: 6 },
+  smg: { name: 'Machine gun', gap: 0.085, dmg: 0.7, ammo: 36 },
+  bazooka: { name: 'Bazooka', gap: 0.75, ammo: 2 },
+  rocket: { name: 'Homing rockets', gap: 0.42, ammo: 4 },
   // From the countries. wide: hits everything in front, up to that far. salvo: rockets at once. jumps: goes on to the next target.
-  shotgun: { name: 'Shotgun', gap: 0.62, dmg: 2.4, ammo: 14, wide: 34 },
-  katyusha: { name: 'Katyusha', gap: 1.15, ammo: 4, salvo: 3 },
-  fireworks: { name: 'Fireworks', gap: 0.5, ammo: 7 },
-  staff: { name: "Pharaoh's staff", gap: 0.5, dmg: 2.6, ammo: 12, jumps: 3 },
+  shotgun: { name: 'Shotgun', gap: 0.62, dmg: 2.4, ammo: 8, wide: 34 },
+  katyusha: { name: 'Katyusha', gap: 1.15, ammo: 2, salvo: 3 },
+  fireworks: { name: 'Fireworks', gap: 0.5, ammo: 4 },
+  staff: { name: "Pharaoh's staff", gap: 0.5, dmg: 2.6, ammo: 7, jumps: 3 },
   // From the other dimensions
-  raygun: { name: 'Ray gun', gap: 0.36, dmg: 2.3, ammo: 16, jumps: 2 }, halo: { name: 'Halos', gap: 1, ammo: 4, salvo: 4 },
-  trident: { name: 'Trident', gap: 0.5, ammo: 7 }, candy: { name: 'Candy cannon', gap: 0.52, dmg: 2.2, ammo: 16, wide: 38 },
-  bangus: { name: 'Bangus bazooka', gap: 0.42, ammo: 8 },
+  raygun: { name: 'Ray gun', gap: 0.36, dmg: 2.3, ammo: 10, jumps: 2 }, halo: { name: 'Halos', gap: 1, ammo: 2, salvo: 4 },
+  trident: { name: 'Trident', gap: 0.5, ammo: 4 }, candy: { name: 'Candy cannon', gap: 0.52, dmg: 2.2, ammo: 10, wide: 38 },
+  bangus: { name: 'Bangus bazooka', gap: 0.42, ammo: 5 },
 };
 const DROPS = { smg: 1, bazooka: 0.7, rocket: 0.7, grenade: 3, freeze: 2, nuke: 0.5 };
 export const EARN = 6; // good kicks for a weapon

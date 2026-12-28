@@ -105,7 +105,7 @@ export class Sim extends Learn {
     this.p.nitro += this.up.nitro * 0.08;
     this.p.grenades += this.up.stash * 2;
     if (this.up.stash > 1) this.p.freezes = 1;
-    if (this.up.stash > 2) Object.assign(this.p, { gun: 'smg', ammo: 90 });
+    if (this.up.stash > 2) Object.assign(this.p, { gun: 'smg', ammo: 54 });
     // The quiet opening: cars waiting at the red light, with your lane open.
     this.addTraffic('jeepney', 6, FIRST_LIGHT - 13, 0, 1);
     this.addTraffic('sedan', 6, FIRST_LIGHT - 20.5, 0, 1);

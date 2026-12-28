@@ -657,13 +657,13 @@ function music(on) {
 }
 try { if (localStorage.getItem('kamote-rider-music') === 'off') music(false); } catch { /* on */ }
 $('music').addEventListener('click', () => music(!sound.tune.on));
-// Auto fire: on by itself on phones, off with a keyboard. The choice is remembered.
-let autoFire = touch;
+// Auto fire: off until the player switches it on. The choice is remembered.
+let autoFire = false;
 function setAuto(on) {
   autoFire = on;
   $('auto').setAttribute('aria-pressed', on); $('auto').lastElementChild.textContent = on ? 'On' : 'Off';
 }
-setAuto(touch);
+setAuto(false);
 try { const old = localStorage.getItem('kamote-rider-auto'); if (old) setAuto(old === 'on'); } catch { /* as it is */ }
 $('auto').addEventListener('click', () => { setAuto(!autoFire); try { localStorage.setItem('kamote-rider-auto', autoFire ? 'on' : 'off'); } catch { /* not remembered */ } });
 const STEERING = { stick: 'Push sideways to steer, up for a wheelie, down to brake.', arrows: 'Hold an arrow to turn. A short tap moves you a little.', slider: 'Slide your thumb. A small slide turns gently.' };
