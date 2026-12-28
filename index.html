@@ -4,6 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0b0c0f">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="KamoteRider">
 <title>KamoteRider</title>
 <meta name="claude:search" content="KamoteRider, a 3D motorcycle chase game played in the browser. Steer a rider through city traffic after running a red light, dodge motorcycle cops, patrol cars, a chopper, tanks, buggies, missiles and giant bosses, ride and steal nine kinds of motorcycles from scooter to superbike, do daily missions, save a slow-motion video of your crash, and chase a high score. Seen from behind the rider or over the handlebars, through Philippine city streets and open palm-lined highway. An endless runner or arcade police chase game.">
 </head>
@@ -43,6 +47,7 @@
   <div id="boss" hidden><span id="bossname"></span><i class="bar"><i id="bosshp"></i></i></div>
   <div id="steal" hidden><kbd>R</kbd><span id="stealname"></span></div>
   <button id="pause" aria-label="Pause">II</button>
+  <button id="full" data-full aria-label="Fullscreen"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="in" d="M3 9V3h6M15 3h6v6M21 15v6h-6M9 21H3v-6"/><path class="ex" d="M9 3v6H3M21 9h-6V3M15 21v-6h6M3 15h6v6"/></svg></button>
   <button id="cam" aria-label="Switch view"><svg viewBox="0 0 32 24"><path d="M2 12s5-8 14-8 14 8 14 8-5 8-14 8S2 12 2 12z"/><circle cx="16" cy="12" r="4"/></svg></button>
   <div id="left">Police</div><div id="right">Police</div>
   <div id="behind"><i></i><i></i><i></i><i></i><i></i></div>
@@ -79,7 +84,7 @@
 
 <main id="menu" data-screen="home">
   <section id="home" class="hall">
-    <header class="top"><h1>Kamote<span>Rider</span></h1><span class="chip">Best <b data-best>0</b></span><button class="ranks" data-go="board"><svg viewBox="0 0 24 24"><path d="M3 21v-8h5v8M9.500 21V6h5v15M16 21V10h5v11"/></svg><span>Leaderboard</span></button><span class="chip coin"><b data-coins>0</b></span><button class="gear" data-go="settings" aria-label="Settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.4"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M18.7 5.3l-2.1 2.1M7.4 16.6l-2.1 2.1"/></svg></button></header>
+    <header class="top"><h1>Kamote<span>Rider</span></h1><span class="chip">Best <b data-best>0</b></span><button class="ranks" data-go="board"><svg viewBox="0 0 24 24"><path d="M3 21v-8h5v8M9.500 21V6h5v15M16 21V10h5v11"/></svg><span>Leaderboard</span></button><span class="chip coin"><b data-coins>0</b></span><button class="gear" data-full aria-label="Fullscreen"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="in" d="M3 9V3h6M15 3h6v6M21 15v6h-6M9 21H3v-6"/><path class="ex" d="M9 3v6H3M21 9h-6V3M15 21v-6h6M3 15h6v6"/></svg></button><button class="gear" data-go="settings" aria-label="Settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.4"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M18.7 5.3l-2.1 2.1M7.4 16.6l-2.1 2.1"/></svg></button></header>
     <div class="plate"><small data-brand></small><h2 data-model></h2><p data-type></p><p id="news" role="status" hidden></p></div>
     <nav class="tiles">
       <button class="tile" data-go="garage"><span>Garage</span><img data-shot alt=""><i class="dot" hidden></i></button>
@@ -119,8 +124,9 @@
   <section id="how" class="panel">
     <header><button data-go="back" aria-label="Back">&#9664;</button><h2>How to play</h2></header>
     <div class="scroll">
+      <button data-do="teach" style="width:100%;margin-bottom:12px">Ride the first lesson again</button>
       <p>Run the red light, then stay ahead of the police and wreck whatever follows you.</p>
-      <dl class="keys"><dt><b>A</b><b>D</b> or <b>&larr;</b><b>&rarr;</b></dt><dd>Steer</dd><dt><b>Space</b></dt><dd>Nitro</dd><dt><b>W</b></dt><dd>Wheelie, backflip in the air</dd><dt><b>S</b></dt><dd>Brake</dd><dt><b>F</b> or click</dt><dd>Shoot, or kick without a weapon</dd><dt><b>E</b></dt><dd>Kick. In the air or on the back wheel: tricks</dd><dt><b>R</b></dt><dd>Steal a motorcycle next to you</dd><dt><b>G</b></dt><dd>Grenade</dd><dt><b>T</b></dt><dd>Freeze time</dd><dt><b>N</b></dt><dd>Nuke</dd><dt><b>C</b> <b>P</b></dt><dd>View, pause</dd></dl>
+      <dl class="keys"><dt><b>A</b><b>D</b> or <b>&larr;</b><b>&rarr;</b></dt><dd>Steer</dd><dt><b>Space</b></dt><dd>Nitro</dd><dt><b>W</b></dt><dd>Wheelie, backflip in the air</dd><dt><b>S</b></dt><dd>Brake</dd><dt><b>F</b> or click</dt><dd>Shoot, or kick without a weapon</dd><dt><b>E</b></dt><dd>Kick. In the air or on the back wheel: tricks</dd><dt><b>R</b></dt><dd>Steal a motorcycle next to you</dd><dt><b>G</b></dt><dd>Grenade</dd><dt><b>T</b></dt><dd>Freeze time</dd><dt><b>N</b></dt><dd>Nuke</dd><dt><b>C</b> <b>V</b> <b>P</b></dt><dd>View, fullscreen, pause</dd></dl>
       <dl class="thumbs"><dt>Left thumb</dt><dd>Steers. Choose joystick, arrows or slider in Settings.</dd><dt>Right thumb</dt><dd>Nitro in the corner, everything else around it</dd><dt>Auto fire</dt><dd>Your gun shoots at police by itself. Turn it off in Settings.</dd><dt>Fire</dt><dd>Shoots whenever you hold it</dd></dl>
       <dl><dt>Sharp turns</dt><dd>The small map shows them. You do the leaning: hold left or right into the bend to bank. Without banking the bike loses speed. Full gas or nitro in a sharp bend throws you off, so brake when the map turns red.</dd><dt>Fuel</dt><dd>The tank empties as you ride, and faster with nitro and full gas. Orange cans on the lane lines fill it, and so does every checkpoint. When it is empty the bike rolls out. A stolen motorcycle has its own fuel.</dd><dt>Deliveries</dt><dd>After a checkpoint two signs offer a job: safe on the left, risky with big pay on the right. Ride through one to take it, or between them for none. Hits, scrapes, sliding and hard landings damage the package, and halo-halo melts. Bring it to the checkpoint quickly and in one piece for the most coins.</dd><dt>Losing the police</dt><dd>More stars pay more points for everything, but the police get rougher. Once in a while there is a way out: hide under the market roof, change your jacket, or slip between two trucks. No officer may be close when you hide, so kick them away first.</dd><dt>Passengers</dt><dd>After every second checkpoint somebody wants a ride. Tropa throws slippers, Mekaniko repairs, Tita scares the police away and Lola brings fuel. The bike is heavier in bends, and after too many hits they get off without paying.</dd><dt>Banking</dt><dd>Hold the lean in a fast bend and your slipper drags on the road. That fills your nitro. Close to the red and white kerb pays most.</dd><dt>Kicking</dt><dd>You start with only your feet. A yellow ring marks the officer you can reach. Kick them into cars, rails or each other. When the ring flashes red they are about to ram you: kick right then for a counter, which pays most and patches you up a little.</dd><dt>Weapons</dt><dd>Four good kicks earn one. The glowing rings on the road are weapons too. They do not last long.</dd><dt>Combo</dt><dd>Close passes, kicks and tricks fill your nitro and build a combo. A long combo makes the bike faster. Getting hit ends it, and riding safely lets it melt away.</dd><dt>Ramps</dt><dd>Hold Wheelie in the air to flip, let go to land</dd><dt>Tricks</dt><dd>In the air, or during a wheelie, Kick becomes Trick: Superman, then no hands, then a handstand. Steer for a can-can, brake to stand on the seat. Hold it longer for more points, but let go before you land.</dd><dt>Goals</dt><dd>Every stretch between two checkpoints is different and has a goal at the top of the screen. Reaching it pays points, coins and a full nitro.</dd><dt>Powers</dt><dd>Three signs hang in every checkpoint. Ride through the one you want. It stays for the whole ride, and the same one counts up to three times.</dd><dt>Checkpoints</dt><dd>Every gate pays more than the last. Reach it fast or without a hit for a bonus. After a crash you can go on from the last one: once for free, then for coins.</dd><dt>One-way or two-way</dt><dd>Two-way traffic is harder, but riding on the wrong side counts double.</dd><dt>Pink kamote</dt><dd>2 coins each</dd><dt>Kamote mode</dt><dd>Ride well to fill the pink bar. When it is full, nothing can hurt you for 7 seconds and you smash right through everything.</dd><dt>Bosses</dt><dd>Each one has a weak spot, and the line at the top of the screen tells you which. Kick the barrels back at the truck. Kick police into the robot. Lead the giant jeepney over the weak bridge and the bulldozer into the mud: they follow you, so ride on that side. Ride into the crate of fireworks to hit the gunship.</dd><dt>Bets</dt><dd>Put coins from your garage on a goal before you ride. Win and you get double back. It is only for game coins, and you never have to.</dd><dt>Roadblocks</dt><dd>One lane is always open. A ramp takes you over.</dd><dt>Spikes</dt><dd>They leave you with a flat tyre for a moment. Jump or steer around.</dd><dt>Steal</dt><dd>Get close to another motorcycle, even a police one</dd><dt>Stars</dt><dd>Each one adds 20% to your points</dd><dt>Wrong side</dt><dd>Double score</dd><dt>Slow with police beside you</dt><dd>Busted</dd></dl>
       <details><summary>Credits</summary><p>Voices, music and sound effects made with ElevenLabs. Motorcycles from mint.gg (CC0). Font: Archivo, copyright 2020 The Archivo Project Authors, SIL Open Font License 1.1.</p><p>People: Microsoft Rocketbox, copyright (c) 2020 Microsoft. three.js, copyright 2010-2026 three.js authors. Both under the MIT License:</p><p>Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the &quot;Software&quot;), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:</p><p>The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.</p><p>THE SOFTWARE IS PROVIDED &quot;AS IS&quot;, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.</p></details>
@@ -147,6 +153,7 @@
       <h3 class="group">Picture</h3>
       <button id="eyes" class="set">View<b>Behind</b></button>
       <button id="gfx" class="set">Graphics<b>Auto</b></button>
+      <button id="fullset" class="set" aria-pressed="false">Fullscreen<b>Off</b></button><p id="fullsays" hidden></p>
     </div>
   </section>
   <section id="paused" class="panel mid">
@@ -157,12 +164,14 @@
   <section id="result" class="panel mid">
     <h2 id="title"></h2><p id="text"></p>
     <div id="final"><div><small>Score</small><b id="fscore">0</b></div><div><small>Coins</small><b id="fcoins" class="coin">0</b></div></div>
-    <button id="place" data-go="board"></button>
-    <dl id="rows"></dl>
-    <ul class="jobs"></ul>
     <button id="goon" class="goon" data-do="goon" hidden></button>
     <button class="main" data-do="ride">Ride again</button>
     <div class="pair"><button id="again" data-do="replay">Crash replay</button><button data-go="garage">Garage<i class="dot" hidden></i></button><button data-do="home">Menu</button></div>
+    <div class="pair links"><button data-go="details">Ride details</button><button id="place" data-go="board"></button></div>
+  </section>
+  <section id="details" class="panel">
+    <header><button data-go="back" aria-label="Back">&#9664;</button><h2>Ride details</h2></header>
+    <div class="scroll"><dl id="rows"></dl><h3 class="group">Missions today</h3><ul class="jobs"></ul></div>
   </section>
   <section id="replay">
     <canvas id="film" width="540" height="960" aria-label="Crash replay"></canvas>

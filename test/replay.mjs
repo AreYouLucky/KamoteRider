@@ -13,7 +13,7 @@ for (let seed = 1; seed <= +(process.argv[2] || 40); seed++) {
   const view = { light: true, reset() {}, resize() {}, render() {}, handle() {}, renderer: {} }, r = new Replay(view, noise, canvas);
   const dry = seed % 4 === 2, bend = seed % 4 === 0; let last = '';
   FUEL.tank = dry ? 9 : 72; // a very small tank, so that some rides end without fuel
-  const args = [seed * 7919, seed % 5 ? 0 : 3, { armor: seed % 4, nitro: seed % 3 }, RIDES[seed % 6], LANDS[seed % 7], seed % 2 ? 'one' : 'two'];
+  const args = [seed * 7919, seed % 5 ? 0 : 3, { armor: seed % 4, nitro: seed % 3 }, RIDES[seed % 6], LANDS[seed % 7], seed % 2 ? 'one' : 'two', seed % 3 ? null : { base: seed % 9, lesson: 0 }];
   const s = new Sim(...args); r.begin(...args); let backs = 0;
   const bot = [armed, careless, careful, () => ({ x: 0, y: 0 })][seed % 4];
   for (let n = 0; n < 60 * 200; n++) {

@@ -409,9 +409,16 @@ const buggy = () => {
   return beacons(ground(s.build(), 2.2, 4), 1.95, 0, 0.26, 0.11, 0.18);
 };
 
+// The lit sign behind the officer's seat. It goes up while the police still ask nicely
+const stopSign = () => {
+  const s = new Shape(); s.as('steel').limb([0, 0, 0], [0, 0.95, 0], 0.018, 0.018, '#2a2c31');
+  const g = s.build(); decal(g, 'HINTO', 1.05, 0.38, 0, 1.12, 0.02, 0, 0, 0, '#fff', '#c4201a');
+  g.position.set(0, 0.95, 0.95); g.visible = false; return g;
+};
 const copMoto = (empty) => () => {
   const s = bike(new Shape(), { ...STOCK, bike: 'police' }), g = beacons(ground((empty ? s : seated(s, {}, null, FIT.police, [], 'police')).build(), 1, 2.3), 1.265, 0.855, 0.085, 0.07, 0.085);
   g.userData.beacons.forEach((b, i) => { b.position.x = (i ? 1 : -1) * 0.215; });
+  if (!empty) g.add(g.userData.sign = stopSign());
   return g;
 };
 
@@ -587,7 +594,7 @@ export class Garage {
   prototype(key, kind, n) { return (this.proto[key] ||= SIMPLE.has(kind) ? FACTORY[kind][n]() : twoLevels(FACTORY[kind][n])); }
   *kinds() { for (const kind in FACTORY) for (let n = 0; n < FACTORY[kind].length; n++) yield [kind, n]; }
   take(kind, id) {
-    const n = id % FACTORY[kind].length, key = kind + n;
+    const n = Math.abs(id % FACTORY[kind].length) || 0, key = kind + n;
     let m = this.free[key]?.pop();
     if (!m) {
       const proto = this.prototype(key, kind, n), parts = proto.userData;
@@ -599,7 +606,7 @@ export class Garage {
       if (inner) parts.turret.userData = inner;
       m.userData = { key, lamps: parts.lamps };
       // Find the moving parts again by their place in the tree
-      for (const part of ['beacons', 'rotor', 'turret', 'legs', 'near', 'far', 'wheels', 'arrow', 'boards']) {
+      for (const part of ['beacons', 'rotor', 'turret', 'legs', 'near', 'far', 'wheels', 'arrow', 'boards', 'sign']) {
         const p = parts[part];
         if (p) m.userData[part] = Array.isArray(p) ? p.map((o) => m.children[proto.children.indexOf(o)]) : m.children[proto.children.indexOf(p)];
       }

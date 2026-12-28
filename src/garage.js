@@ -43,7 +43,7 @@ export class Garage {
   }
   save() { try { this.store?.setItem(KEY, JSON.stringify({ coins: this.coins, paint: this.paint, paints: this.paints, ride: this.ride, rides: this.rides, land: this.land, way: this.way, up: this.up })); } catch { /* kept for this visit only */ } }
   // Coins of one ride: the better the score, the more, without making early rides worthless
-  static earned(sim) { return Math.round(Math.sqrt(Math.max(0, sim.score))) + sim.stats.kamote * 2 + sim.stats.goals * 20 + (sim.stats.tips || 0); }
+  static earned(sim) { return Math.round(Math.sqrt(Math.max(0, sim.score))) + sim.stats.kamote * 4 + sim.stats.goals * 20 + (sim.stats.tips || 0); }
   // The country the next ride starts in: each tap goes to the next one
   nextLand() { this.land = STARTS[(STARTS.indexOf(this.land) + 1) % STARTS.length]; this.save(); }
   nextWay() { this.way = this.way === 'two' ? 'one' : 'two'; this.save(); }

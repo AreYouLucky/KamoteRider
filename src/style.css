@@ -34,6 +34,9 @@ body.mad #ragerow small { color: #fff; } body.mad #flash::before { content: ''; 
 @keyframes pulse { to { transform: scale(1.18); } }
 #pause { position: absolute; right: max(20px, var(--sr)); width: 48px; height: 48px; background: rgba(12, 13, 16, .55); pointer-events: auto; font: italic 900 expanded 18px Archivo, sans-serif; }
 #cam { position: absolute; right: calc(max(20px, var(--sr)) + 56px); width: 48px; height: 48px; padding: 10px; background: rgba(12, 13, 16, .55); pointer-events: auto; }
+#full { position: absolute; right: calc(max(20px, var(--sr)) + 112px); width: 48px; height: 48px; padding: 12px; background: rgba(12, 13, 16, .55); pointer-events: auto; } .touch #full { display: none; }
+#full svg { display: block; width: 100%; fill: none; stroke: var(--paper); stroke-width: 2.4; }
+[data-full] .ex, .out[data-full] .in { display: none; } .out[data-full] .ex { display: inline; }
 #cam svg { display: block; width: 100%; fill: none; stroke: var(--paper); stroke-width: 2.4; }
 #left, #right { position: absolute; top: 46%; padding: 14px 22px; font: italic 900 expanded 20px/1 Archivo, sans-serif; background: #1f4fc4; opacity: 0; transition: opacity .15s; }
 #left { left: 0; clip-path: polygon(16px 0, 100% 0, 100% 100%, 16px 100%, 0 50%); padding-left: 30px; }
@@ -214,3 +217,9 @@ body.frozen #flash::before { content: ''; position: fixed; inset: 0; background:
 body:has(#boss:not([hidden])) #banner { top: calc(max(20px, var(--st)) + 88px); } /* below the name of the boss */
 #bettext { position: absolute; left: 50%; top: calc(max(8px, var(--st)) + 30px); transform: translateX(-50%); color: #e6e9ee; font-size: 13px; font-weight: 600; white-space: nowrap; text-shadow: 0 1px 3px #000; } #bettext[hidden] { display: none; }
 #hud:not(.touch #hud) #turns { margin-top: 22px; }
+
+/* The first lesson: only what has been taught is on the screen, and the button to press has a yellow ring */
+#aim.teach { font-size: 22px; padding: 8px 18px 9px; } .touch #aim.teach { font-size: 16px; padding: 5px 12px 6px; }
+[data-learn=steer] #pads button, [data-learn=kick] #pads button:not([data-act=kick]), [data-learn=nitro] #pads button:not([data-act=kick], [data-act=nitro]) { display: none !important; }
+[data-learn=steer] #arsenal, [data-learn=kick] #arsenal div:not(#kickrow), [data-learn=nitro] #arsenal div:not(#kickrow) { display: none; }
+[data-press=steer] #steer { box-shadow: 0 0 0 4px var(--yellow); } .touch[data-press=nitro] #pads [data-act=nitro] { box-shadow: 0 0 0 5px var(--yellow); animation: pulse .5s infinite alternate; }

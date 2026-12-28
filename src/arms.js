@@ -21,8 +21,8 @@ export const GUNS = {
   trident: { name: 'Trident', gap: 0.5, ammo: 7 }, candy: { name: 'Candy cannon', gap: 0.52, dmg: 2.2, ammo: 16, wide: 38 },
   bangus: { name: 'Bangus bazooka', gap: 0.42, ammo: 8 },
 };
-const DROPS = { smg: 1, bazooka: 0.7, rocket: 0.7, grenade: 3, freeze: 2, nuke: 0.7 };
-export const EARN = 4; // good kicks for a weapon
+const DROPS = { smg: 1, bazooka: 0.7, rocket: 0.7, grenade: 3, freeze: 2, nuke: 0.5 };
+export const EARN = 6; // good kicks for a weapon
 export const DROP_TEXT = { smg: 'MACHINE GUN', bazooka: 'BAZOOKA', rocket: 'HOMING ROCKETS', grenade: '+3 GRENADES', freeze: 'TIME FREEZE', nuke: 'NUKE', shotgun: 'SHOTGUN', katyusha: 'KATYUSHA', fireworks: 'FIREWORKS', staff: "PHARAOH'S STAFF", raygun: 'RAY GUN', halo: 'HALOS', trident: 'TRIDENT', candy: 'CANDY CANNON', bangus: 'BANGUS BAZOOKA' };
 const HP = { sedan: 2, taxi: 2, tricycle: 1, jeepney: 3, truck: 4, bus: 5 };
 
@@ -46,7 +46,7 @@ export class Arms extends Company {
     this.fuses = []; // chain reactions waiting to go off
     this.frozen = 0;
     this.wave = null; // the nuke's front: { d, r }
-    this.dropT = 3;
+    this.dropT = 42; // the first weapon comes after the first kicks
     this.pedT = 0;
     this.wireT = 6;
     this.chopperT = 0;
@@ -65,7 +65,7 @@ export class Arms extends Company {
     p.fireT -= dt; p.kickT -= dt; p.throwT -= dt; p.shotAge += dt; p.kickAge += dt;
     const bare = p.gun === 'none';
     if (bare) this.stats.bare += p.v * dt / 1000;
-    if (!bare && p.fireT <= 0 && (input.fire || (input.auto && GUNS[p.gun].dmg && ['cop', 'boss', 'thing'].includes(this.target(45)?.type)))) this.shoot();
+    if (!bare && p.fireT <= 0 && (input.fire || (input.auto && GUNS[p.gun].dmg && (this.asking ? ['thing'] : ['cop', 'boss', 'thing']).includes(this.target(45)?.type)))) this.shoot();
     if (p.aim && p.aim.x < p.x) p.aim.d = Math.max(p.aim.d, p.d - LEFT_BACK); // the arm does not trail behind either
     if (!this.stepTrick(dt, input) && (input.kick || (bare && input.fire)) && p.kickT <= 0 && !p.air) this.kick();
     this.stepGates(dt);
@@ -221,6 +221,7 @@ export class Arms extends Company {
   // A kicked officer flies off sideways and takes along whatever is there. Kicked while about to ram: a counter, twice as good.
   fling(c, side, chain = 0) {
     const p = this.p, counter = !chain && (c.state === 'windup' || c.state === 'ram'), speed = c.bike ? 15 : 12;
+    this.provoke();
     if (!chain) { this.stats.kicked++; this.anger(0.1); }
     if (counter) { this.stats.counters++; this.juice(0.3); this.addCombo(2); this.slow = Math.max(this.slow, 0.14); }
     if (counter && this.has('thunder')) {
@@ -312,6 +313,7 @@ export class Arms extends Company {
 
   hurt(type, o, dmg, label) {
     if (o.dead || o.wrecked || o.fall) return;
+    if (type === 'cop' && !o.civil) this.provoke();
     if (type === 'thing') { if ((o.hp -= dmg) <= 0) { this.smash(o); this.addCombo(); } return; }
     if (type === 'ped') { this.launchPed(o, Math.sign(o.x - this.p.x) * 3, 9, 5, 'HIT'); return; }
     o.hp = (o.hp ?? { cop: 4, tank: 14, chopper: 13, traffic: HP[o.kind] || 1 }[type]) - dmg;
@@ -584,7 +586,7 @@ export class Arms extends Company {
       else for (let i = 0; i < group; i++) this.addPed(side * this.range(9.1, 11.4), d + i * 1.4, 0, (this.rnd() < 0.5 ? -1 : 1) * this.range(0.8, 1.5));
     }
     if ((this.dropT -= dt) <= 0) {
-      this.dropT = this.range(11, 16);
+      this.dropT = this.range(34, 48);
       const home = WORLDS[zoneAt(p.d + 150)];
       const list = Object.entries(DROPS).filter(([k]) => k !== 'nuke' || this.stage > 3);
       let n = this.rnd() * list.reduce((s, [, v]) => s + v, 0), item = list[0][0];
@@ -597,10 +599,10 @@ export class Arms extends Company {
     if (zone !== this.zone) {
       this.zone = zone;
       this.emit('zone', { zone });
-      if (WORLDS[zone]) { this.rockT = this.rollT = 3; this.pickups.push({ id: this.nextId++, kind: 'crate', item: WORLDS[zone].gun, x: 4, d: p.d + 75 }); } // its weapon waits at the border
+      if (WORLDS[zone]) { this.rockT = this.rollT = 3; this.dropT = Math.max(this.dropT, 30); this.pickups.push({ id: this.nextId++, kind: 'crate', item: WORLDS[zone].gun, x: 4, d: p.d + 75 }); } // its weapon waits at the border
       if (GROUND[zone]?.twist && this.stage) this.start_twister();
       if (zone === 'base') { // the army's secrets lie around, and the army is at home
-        ['bazooka', 'freeze', 'nuke', 'rocket', 'smg'].forEach((item, i) => this.pickups.push({ id: this.nextId++, kind: 'crate', item, x: [-4, 4, 0, 4, -4][i], d: p.d + 70 + i * 55 }));
+        ['bazooka', 'freeze', 'nuke'].forEach((item, i) => this.pickups.push({ id: this.nextId++, kind: 'crate', item, x: [-4, 4, 0][i], d: p.d + 70 + i * 80 }));
         this.baseT = 2;
       }
     }

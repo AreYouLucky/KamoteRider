@@ -22,7 +22,7 @@ export class Errands extends Drive {
   passed(n) {
     super.passed(n);
     if (this.job && --this.job.gates <= 0) this.deliver();
-    if (!this.job && n % 2) this.offerJobs();
+    if (!this.job && n % 2 && this.open('job')) this.offerJobs();
   }
   // Left the safe one, right the risky one with the big pay
   offerJobs() {

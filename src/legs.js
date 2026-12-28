@@ -6,18 +6,19 @@ import { TRICK } from './tricks.js';
 export const PERKS = ['fire', 'legs', 'thunder', 'nitro', 'combo', 'score', 'shield', 'fix', 'ammo', 'magnet', 'spring'];
 export const PERK_TOP = 3; // the same power counts up to three times
 export const PICK_X = [-5, 0, 5], PICK_W = 2.5;
+const BOSS = 7; // the first boss waits after this gate, the next ones five gates apart
 export const REST = 110; // metres after a gate without police
 const RIVALS = ['Boy Bulok', 'Jun Tambutso', 'Kuya Banking', 'Bossing Dos', 'Totoy Preno'];
 // from = the wave it can start in. text = the goal, n = how much of it, stat = what counts for it (none: get to the gate without a hit)
 export const LEGS = {
-  swarm: { from: 1, text: 'Kick police', n: 3, stat: 'kicked' },
+  swarm: { from: 2, text: 'Kick police', n: 3, stat: 'kicked' },
   rush: { from: 1, text: 'Close passes', n: 5, stat: 'near' },
   ramps: { from: 1, text: 'Jump ramps', n: 2, stat: 'jumps' },
   rival: { from: 1, text: 'Catch and kick', n: 1, stat: 'aces' },
   brakes: { from: 1, text: 'Reach the gate', n: 1, time: true },
-  blocks: { from: 2, text: 'Get past roadblocks', n: 2, stat: 'blocks' },
-  chase: { from: 2, text: 'No hit from the chopper' },
-  blitz: { from: 3, text: 'No hit from the shells' },
+  blocks: { from: 3, text: 'Get past roadblocks', n: 2, stat: 'blocks' },
+  chase: { from: 3, text: 'No hit from the chopper' },
+  blitz: { from: 4, text: 'No hit from the shells' },
   boss: { from: 9, text: 'Beat the boss', n: 1, stat: 'bosses' },
 };
 
@@ -32,6 +33,7 @@ export class Legs extends Stunts {
 
   // Three different powers across the gate
   offer(d) {
+    if (this.gateN % 2) return; // only every other gate has powers
     const left = PERKS.filter((k) => this.has(k) < PERK_TOP || k === 'fix'), got = [];
     while (got.length < 3 && left.length) got.push(left.splice(Math.floor(this.rnd() * left.length), 1)[0]);
     this.picks = got.map((kind, i) => ({ id: this.nextId++, kind, x: PICK_X[i], d }));
@@ -54,6 +56,7 @@ export class Legs extends Stunts {
     }
     if (this.leg === 'boss' && this.boss) return; // that is not over yet
     this.leg = this.goal = null;
+    if (this.asking) return; // they are still being nice
     // A moment to breathe
     this.calm = REST;
     for (const c of this.cops) if (!c.flung) { c.state = 'leave'; c.t = 9; }
@@ -66,19 +69,18 @@ export class Legs extends Stunts {
     const p = this.p;
     if (this.boss && this.leg !== 'boss') this.setLeg('boss');
     if (this.leg === 'boss' && !this.boss) { this.track(); this.leg = null; if (!this.goal?.done) this.goal = null; this.calm = REST; }
-    if (!this.leg && this.stage && !this.boss && (this.calm -= p.v * dt) <= 0 && this.gate && this.gate.d - p.d > 330) this.nextLeg();
+    if (!this.leg && this.stage && !this.asking && !this.boss && (this.calm -= p.v * dt) <= 0 && this.gate && this.gate.d - p.d > 330) this.nextLeg();
     this.track();
     if (this.leg) this[`run_${this.leg}`]?.(dt, w);
   }
   nextLeg() {
-    if (this.gateN && this.gateN % 5 === 0 && this.bossAtGate !== this.gateN) { this.bossAtGate = this.gateN; this.nextBoss(); return this.setLeg('boss'); }
+    if (this.gateN >= BOSS && (this.gateN - BOSS) % 5 === 0 && this.bossAtGate !== this.gateN) { this.bossAtGate = this.gateN; this.nextBoss(); return this.setLeg('boss'); }
     if (!this.legs.length) {
       this.legs = Object.keys(LEGS).filter((k) => LEGS[k].from < 9 && k !== this.lastLeg);
       for (let i = this.legs.length - 1; i > 0; i--) { const j = Math.floor(this.rnd() * (i + 1)); [this.legs[i], this.legs[j]] = [this.legs[j], this.legs[i]]; }
-      if (!this.lastLeg) this.legs = ['swarm', ...this.legs.filter((k) => k !== 'swarm')]; // first of all: kick
     }
     const at = Math.max(0, this.legs.findIndex((k) => LEGS[k].from <= this.stage));
-    this.setLeg(LEGS[this.legs[at]].from <= this.stage ? this.legs.splice(at, 1)[0] : this.pick(['swarm', 'rush', 'rival'])); // the wild ones wait until the army is there
+    this.setLeg(LEGS[this.legs[at]].from <= this.stage ? this.legs.splice(at, 1)[0] : this.pick(['rush', 'ramps', 'rival'])); // the wild ones wait until the army is there
   }
   setLeg(kind) {
     const L = LEGS[kind], p = this.p, more = Math.floor(this.gateN / 4);

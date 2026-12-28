@@ -2,7 +2,7 @@ import './style.css';
 import { pack } from './bytes.js';
 import { at, breathe, pace, finish as loaded } from './load.js';
 import './menu.css';
-import { stage, fill, buzz } from './stage.js';
+import { stage, full, buzz } from './stage.js';
 import { Sim, STAGES } from './sim.js';
 import { View } from './view.js';
 import { Sound } from './audio.js';
@@ -19,6 +19,7 @@ import { RIDES } from './extra.js';
 import { Garage as Shop, BIKES, PARTS, PAINTS, PAINT_COST } from './garage.js';
 import { shoot } from './shots.js';
 import { Turns } from './turns.js';
+import { Progress, STEPS, OPEN } from './learn.js';
 import { WORLDS } from './lands.js';
 
 const $ = (id) => document.getElementById(id);
@@ -45,6 +46,7 @@ try { store = localStorage; } catch { /* storage is switched off */ }
 const garage = new Shop(store);
 const missions = new Missions(store);
 const wagers = new Bets(store);
+const progress = new Progress(store, best.get() > 0 || far.get() > 0 || garage.coins > 0 || garage.rides.length > 1);
 const voice = new Voice($('bubble'), sound);
 const replay = new Replay(view, sound, $('film'));
 const turns = new Turns($('turns'));
@@ -52,7 +54,7 @@ const idle = () => new Sim(Date.now() & 0xffff, startStage, garage.up, garage.ri
 let sim = idle();
 let mode = 'menu'; // menu | ride | pause | end | replay
 let given = 0; // coins already paid for this ride, when it goes on from a checkpoint
-let hadJobs = [];
+let hadJobs = [], opened = []; // what this ride has opened
 let paid = 0; // coins from missions in this ride
 let endT = 0;
 view.setRider(garage.look);
@@ -94,13 +96,14 @@ const ZONES = {
   jungle: ['Coconut jungle', 'Fallen trees ahead. Jump or steer.'], desert: ['Desert', 'Deep sand slows you down.'], snow: ['Snow pass', 'Slippery. Turn early.'], canyon: ['Red canyon', 'Rocks fall on the red circles.'], mud: ['Muddy rice fields', 'Stay out of the deep mud.'],
   highway: ['Province road', 'Open road. Go fast.'], sea: ['Seaside', 'Sand, sun and sirens.'], mountain: ['Mountain road', 'Tight curves. Mind the rock.'], base: ['Secret military base', 'You should not be here. Take everything.'], city: ['Back in the city', 'Tight traffic. Squeeze through.'] };
 const HIDE_WORD = { market: 'Hidden in the market', jacket: 'New jacket', trucks: 'Slipped away' }, MATE_WORD = { friend: 'Throws slippers at the police.', mechanic: 'Repairs the bike on the way.', titaback: 'Shouts at police who want to hit you.', lola: 'Has a bottle of fuel for you.' };
+const NEW = { job: ['Deliveries', 'Ride through a sign after a checkpoint.'], hide: ['Hiding places', 'Lose the police half way between checkpoints.'], mate: ['Passengers', 'Pick one up after a checkpoint.'], bet: ['Bets', 'Double your coins before a ride.'] };
 const LEG = { swarm: 'Police swarm', rush: 'Rush hour', ramps: 'Ramp run', rival: 'A rival', brakes: 'No brakes', blocks: 'Roadblocks', chase: 'Chopper chase', blitz: 'Shell rain' };
 const TROUBLE = {
   works: ['Road works', 'One lane is closed. There is a repair kit inside.'], roadblock: ['Roadblock', 'Find the open lane, or jump over it.'], gang: ['Rival gang', 'They want your road. Kick them off their bikes.'], riot: ['Street riot', 'Burning tyres. Take the open side.'],
   twister: ['Ipo-ipo', 'A twister. Ride into it if you dare.'], swat: ['SWAT van', 'It drops spikes on the road. Steer around them.'], rage: ['Galit si Manong', 'You scratched his jeepney. Do not let him ram you.'] };
 // News: one quiet line at the top. On a phone only a finished mission is worth it; the rest is heard and seen on the road.
 function banner(title, text, kind = '', must) {
-  if (touch && !must) return;
+  if ((touch || sim.lesson) && !must) return; // nothing beside the lesson
   const b = $('banner');
   b.className = '';
   void b.offsetWidth;
@@ -119,8 +122,8 @@ function note(text, x, y, big) {
 
 function begin() {
   if (replay.playing) replay.stop();
-  const args = [(Math.random() * 1e9) | 0, startStage, { ...garage.up }, garage.ride, garage.land, garage.way];
-  sim = new Sim(...args);
+  const args = [(Math.random() * 1e9) | 0, startStage, { ...garage.up }, garage.ride, garage.land, garage.way, startStage ? null : progress.plan()];
+  sim = new Sim(...args); opened = [];
   replay.begin(...args);
   missions.begin();
   if (startStage) wagers.pick = null; wagers.begin(garage); betting();
@@ -129,7 +132,7 @@ function begin() {
   view.reset(); view.city.prepare(sim.p.d);
   input.clear();
   sound.wake();
-  fill();
+  full.fill();
   mode = 'ride';
   menu.hidden = true;
   view.shop = false;
@@ -139,7 +142,7 @@ function begin() {
   $('banner').className = '';
   document.body.classList.remove('frozen', 'mad');
   document.activeElement?.blur();
-  banner('Red light ahead', touch ? 'Do not stop. Kick when the button glows.' : 'Do not stop. E kicks the police beside you.');
+  banner('Red light ahead', touch ? 'Do not stop.' : 'Do not stop. The police will want you to.');
   voice.helmet = garage.up.head > 1; voice.begin();
 }
 
@@ -149,14 +152,14 @@ let back = 'home';
 function show(screen) {
   const was = menu.dataset.screen;
   if (screen === 'back') screen = back;
-  else if (['garage', 'how', 'settings', 'jobs', 'board', 'betting'].includes(screen)) back = was;
+  else if (['garage', 'how', 'settings', 'jobs', 'board', 'betting', 'details'].includes(screen)) back = was;
   if ((screen === 'garage' || screen === 'home') && mode === 'end') { // away from the wreck, back to a whole bike
     sim = idle();
     view.reset();
     mode = 'menu';
     back = 'home';
   }
-  menu.hidden = false;
+  menu.hidden = false; news(); if (screen === 'home' || screen === 'betting') betting();
   menu.dataset.screen = screen;
   $('banner').className = '';
   $('hud').hidden = true;
@@ -191,7 +194,7 @@ async function placed() { // the line on the result
   const el = $('place'), ride = due;
   el.textContent = online.joined ? 'Leaderboard' : 'Join the leaderboard';
   if (!online.joined || !ride) return;
-  try { const p = await handIn(); if (mode === 'end' && (!due || due === ride)) el.textContent = `Your best today: number ${num(p.today)}. All time: number ${num(p.ever)}`; } catch { /* the button still leads to the board, which says why */ }
+  try { const p = await handIn(); if (mode === 'end' && (!due || due === ride)) el.textContent = `Number ${num(p.today)} today, ${num(p.ever)} of all time`; } catch { /* the button still leads to the board, which says why */ }
 }
 $('join').addEventListener('submit', (e) => { e.preventDefault(); if (online.join($('nick').value)) { $('nick').blur(); board(); } else $('joined').textContent = 'Use 2 to 16 letters or numbers.'; });
 for (const k of ['keydown', 'keyup']) $('nick').addEventListener(k, (e) => e.stopPropagation()); // letters are not game keys here
@@ -207,10 +210,11 @@ function money() {
   for (const el of document.querySelectorAll('[data-shot]')) if (el.src !== shots[garage.ride]) el.src = shots[garage.ride];
 }
 function betting() {
-  const p = wagers.pick, poor = garage.coins < STAKES[0];
-  $('bet').textContent = p ? `${p.stake} coins` : 'None';
+  const p = wagers.pick, poor = garage.coins < STAKES[0], shut = !progress.open('bet');
+  $('bet').textContent = shut ? 'Locked' : p ? `${p.stake} coins` : 'None';
   $('betsays').textContent = poor ? `You need ${STAKES[0]} coins for a bet. Ride first to earn some.` : 'Win and you get double back. Lose, crash or go home first and the coins are gone.';
-  $('bets').replaceChildren(...wagers.offers.map((id) => make('li', {}, make('strong', { textContent: BETS[id].text }), make('div', { className: 'seg' }, ...STAKES.map((n) => {
+  if (shut) $('betsays').textContent = `Bets open after ${OPEN.bet} checkpoints. You have passed ${progress.total}.`;
+  $('bets').replaceChildren(...(shut ? [] : wagers.offers).map((id) => make('li', {}, make('strong', { textContent: BETS[id].text }), make('div', { className: 'seg' }, ...STAKES.map((n) => {
     const on = p?.id === id && p.stake === n, b = make('button', { disabled: n > garage.coins }, make('b', { textContent: n }), make('small', { textContent: `win ${n * 2}` }));
     b.dataset.stake = n; b.dataset.bet = id; b.setAttribute('aria-pressed', on); b.setAttribute('aria-label', `Bet ${n} coins: ${BETS[id].text}`); return b;
   })))));
@@ -334,7 +338,7 @@ function goOn() {
   sim.step(0, { x: 0, y: 0, back: true }); sim.events.length = 0;
   replay.sim = null; replay.used = false;
   if (!startStage) missions.jobs.forEach((j, i) => { if (!j.done) j.had = hadJobs[i]; });
-  view.reset(); input.clear(); sound.wake(); fill();
+  view.reset(); input.clear(); sound.wake(); full.fill();
   mode = 'ride'; menu.hidden = true; view.shop = false; back = 'home';
   $('hud').hidden = false; $('notes').replaceChildren(); $('banner').className = '';
   sound.handle({ type: 'goback' }, sim); voice.hear({ type: 'goback' }); document.activeElement?.blur();
@@ -351,7 +355,10 @@ function finish() {
   $('hud').hidden = true;
   $('title').textContent = sim.over === 'busted' ? 'Busted' : sim.over === 'empty' ? 'Out of fuel' : sim.over ? 'Wrecked' : 'Ride over';
   $('text').textContent = record && old ? 'New best score!' : sim.over === 'busted' ? 'Too slow with police behind you.' : sim.over === 'empty' ? 'Look for the orange cans on the lane lines.' : sim.over ? 'The bike is finished. The police are not.' : 'You went home early.';
-  $('text').className = record && old ? 'good' : '';
+  const soon = progress.next, fresh = opened[opened.length - 1];
+  if (fresh) $('text').textContent = `New: ${NEW[fresh][0]}. ${NEW[fresh][1]}`;
+  else if (soon && !(record && old) && sim.over !== 'empty') $('text').textContent = coming(soon);
+  $('text').className = fresh || (record && old) ? 'good' : '';
   $('fscore').textContent = num(score);
   $('fcoins').textContent = `+${num(startStage ? 0 : coins + paid)}`;
   const price = goPrice(), go = $('goon');
@@ -366,11 +373,15 @@ function finish() {
   show('result');
 }
 
+const coming = (q) => `Next: ${NEW[q.kind][0].toLowerCase()}, after ${q.left} more checkpoint${q.left > 1 ? 's' : ''}.`;
 function onEvent(e) {
   view.handle(e, sim);
   sound.handle(e, sim);
   voice.hear(e);
   buzz.feel(e, sim);
+  if (e.type === 'gate' && sim.plan) progress.passed(e.n);
+  else if (e.type === 'learned') { progress.learned(e.n); if (e.done) sound.handle({ type: 'mission' }, sim); }
+  else if (e.type === 'opened') { opened.push(e.kind); banner(`New: ${NEW[e.kind][0]}`, NEW[e.kind][1], 'gift'); }
   if (e.type === 'score') {
     const at = view.toScreen(e.x, e.d);
     if (at.ok) note(`${e.label} +${num(e.points)}`, at.x, at.y, e.points >= 500);
@@ -388,6 +399,8 @@ function onEvent(e) {
   else if (e.type === 'trouble') { if (TROUBLE[e.kind]) banner(...TROUBLE[e.kind], 'alert'); }
   else if (e.type === 'mad') { document.body.classList.add('mad'); banner('Kamote mode', 'Nothing can hurt you. Smash everything.', 'gift'); }
   else if (e.type === 'madover') document.body.classList.remove('mad');
+  else if (e.type === 'stage' && e.stage === 1 && sim.asking) banner('Police: pull over', 'They only want you to stop. Keep riding.', 'alert');
+  else if (e.type === 'serious') banner('They lost their patience', 'Now they kick. Kick back with E when both lights flash.', 'alert');
   else if (e.type === 'boxin') banner('They box you in', 'A police car cuts in front. Go around it.', 'alert');
   else if (e.type === 'flat') banner('Flat tyre', 'Hold on, it is hard to steer for a moment.', 'alert');
   else if (e.type === 'earned') banner('Weapon ahead', 'You kicked for it.', 'gift');
@@ -422,7 +435,15 @@ function powers() {
 // Crashed: straight into the next ride, without waiting for the result
 function quick() { if (mode !== 'end' || !(endT > 0)) return; endT = 0; finish(); begin(); }
 // Always something to go for: the goal of this stretch, then the own record, then the next gate
+const HOW = {
+  steer: () => (touch ? { stick: 'Push to steer', arrows: 'Hold an arrow to steer', slider: 'Slide to steer' }[input.kind] : 'Steer with A and D'),
+  kick: () => (sim.kickable ? (touch ? 'Tap Kick' : 'Press E to kick') : 'Wait for the officer'),
+  nitro: () => (touch ? 'Hold Nitro' : 'Hold Space for nitro'),
+};
 function aim() {
+  const L = sim.lesson;
+  if (L && L.good > 0 && L.well) return ['Good', `${L.n}/${STEPS.length}`];
+  if (L?.on) return [HOW[L.step](), `${L.n + 1}/${STEPS.length}`];
   const g = sim.goal, p = sim.p, rec = view.farthest - p.d;
   if (g && !g.done && !g.broken) return [g.text, g.left !== undefined ? `${g.left.toFixed(1)} s` : g.kind === 'rival' ? `${Math.max(0, Math.round((sim.cops.find((c) => c.ace)?.d ?? p.d) - p.d))} m` : g.n > 1 ? `${g.now}/${g.n}` : ''];
   if (rec > 0 && rec < 600) return ['To beat your best', `${Math.ceil(rec / 10) * 10} m`];
@@ -457,11 +478,13 @@ function hud() {
     const at = view.toScreen(prey.o.x, prey.o.d, 2.6);
     $('steal').style.transform = `translate(${Math.min(stage.W - 120, Math.max(120, at.ok ? at.x : stage.W / 2)) | 0}px, ${Math.min(stage.H * 0.7, Math.max(stage.H * 0.3, at.ok ? at.y : stage.H)) | 0}px) translate(-50%, -100%)`;
   }
-  const bare = p.gun === 'none', prize = sim.barrel || sim.kickable, now = !!sim.barrel || !!prize && (prize.state === 'windup' || prize.state === 'ram');
+  const bare = p.gun === 'none', prize = sim.barrel || ((!sim.asking || sim.teachKick) && sim.kickable), now = !!sim.barrel || !!prize && (prize.state === 'windup' || prize.state === 'ram');
   text('gun', bare ? `Weapon in ${sim.need - sim.earned} kick${sim.need - sim.earned > 1 ? 's' : ''}` : GUNS[p.gun].name);
   if (shown.bare !== bare) { shown.bare = bare; firePad.classList.toggle('none', bare); $('gun').parentElement.classList.toggle('none', bare); }
   const cue = prize ? (now ? 'now' : 'ready') : ''; if (shown.cue !== cue) { shown.cue = cue; for (const el of [kickPad, $('kickrow')]) { el.classList.toggle('ready', cue === 'ready'); el.classList.toggle('now', cue === 'now'); } }
-  const [say, count] = aim(); text('aimtext', say); text('aimnow', count); $('aim').classList.toggle('done', !!sim.goal?.done);
+  const [say, count] = aim(); text('aimtext', say); text('aimnow', count); const L = sim.lesson, praise = !!L && L.good > 0 && L.well; $('aim').classList.toggle('done', praise || !!sim.goal?.done); $('aim').classList.toggle('teach', !!L && (praise || L.on));
+  const at = L ? L.step || 'nitro' : ''; if (shown.learn !== at) document.body.dataset.learn = shown.learn = at; // only the buttons learned so far are there
+  const press = L?.on ? L.step : ''; if (shown.press !== press) document.body.dataset.press = shown.press = press;
   const tier = Math.min(4, Math.floor(sim.mult / 2.4)); if (shown.tier !== tier) $('scorebox').dataset.tier = shown.tier = tier;
   text('ammo', p.ammo === Infinity ? '' : String(p.ammo)); text('ammopad', p.ammo === Infinity ? '' : String(p.ammo)); $('ammopad').hidden = p.ammo === Infinity;
   const fill = p.nitro.toFixed(2); if (shown.fill !== fill) nitroPad.style.setProperty('--fill', (shown.fill = fill));
@@ -525,7 +548,7 @@ function hud() {
 }
 
 const STEP = 1 / 60;
-// A mistake in a sound or a message must never stop the picture
+// A mistake in a sound, a message or one step must never stop the picture
 const safely = (f, ...a) => { try { f(...a); } catch (e) { if (safely.said !== e.message) console.error(safely.said = e.message, e.stack); } };
 let last = performance.now(), bank = 0, tick = 0, seen = last, skip = 1, hz = 60;
 const gaps = [];
@@ -541,7 +564,7 @@ function frame(now) {
     gaps.length = 0;
   }
   if (++tick % skip) return;
-  const real = Math.min(0.1, (now - last) / 1000);
+  const gap = (now - last) / 1000, real = Math.min(0.1, gap);
   last = now;
   pack.riding = mode === 'ride' || mode === 'replay';
   if (mode === 'ride') {
@@ -551,7 +574,7 @@ function frame(now) {
     while (bank > 0 && mode === 'ride') {
       const dt = Math.min(bank, STEP); // the last slice is shorter, which keeps fast screens smooth
       replay.add(dt, i);
-      sim.step(dt, i);
+      safely(() => sim.step(dt, i));
       bank -= dt;
       for (const e of sim.events.splice(0)) safely(onEvent, e);
     }
@@ -564,10 +587,10 @@ function frame(now) {
     if (wagers.live) wager(wagers.check(sim.stats, garage));
     safely(hud);
     turns.update(sim, real);
-    view.watchSpeed(real);
-  } else if (mode === 'replay') { replay.frame(real); return; }
+    view.watchSpeed(gap, !!sim.boss);
+  } else if (mode === 'replay') { safely(() => replay.frame(real)); return; }
   else if (mode === 'end') { if (endT > 0) { if ((endT -= real) <= 0) finish(); } else if (menu.dataset.screen === 'result') replay.work(4); }
-  view.render(sim, mode === 'pause' ? 0 : real, mode === 'ride' || mode === 'pause' || mode === 'end');
+  safely(() => view.render(sim, mode === 'pause' ? 0 : real, mode === 'ride' || mode === 'pause' || mode === 'end'));
   safely(() => { voice.update(mode === 'pause' ? 0 : real, sim, view, mode === 'ride'); sound.update(sim, mode === 'ride'); });
 }
 
@@ -602,7 +625,9 @@ async function saveVideo() {
   }
 }
 
-const DO = { goon: goOn, way: () => { garage.nextWay(); sim = idle(); money(); }, land: () => { garage.nextLand(); sim = idle(); money(); }, replay: rerun, unplay, save: saveVideo, ride: begin, resume: () => pause(false), quit: finish, home: () => show('home') };
+// The line in the menu that says what opens next
+function news() { const q = progress.next; if (garage.refund) return; $('news').hidden = !q || !progress.total; if (q) $('news').textContent = coming(q); }
+const DO = { teach: () => { progress.again = true; begin(); }, goon: goOn, way: () => { garage.nextWay(); sim = idle(); money(); }, land: () => { garage.nextLand(); sim = idle(); money(); }, replay: rerun, unplay, save: saveVideo, ride: begin, resume: () => pause(false), quit: finish, home: () => show('home') };
 menu.addEventListener('click', (e) => {
   const b = e.target.closest('button');
   if (b?.dataset.stake) { wagers.choose(b.dataset.bet, +b.dataset.stake, garage.coins); sound.wake(); sound.handle({ type: 'click' }, sim); betting(); menu.querySelector(`[data-bet="${b.dataset.bet}"][data-stake="${b.dataset.stake}"]`)?.focus({ preventScroll: true }); }
@@ -651,6 +676,15 @@ function setSteering(kind) {
 setSteering('slider');
 try { const old = localStorage.getItem('kamote-rider-steering'); if (STEERING[old]) setSteering(old); } catch { /* the slider */ }
 $('steering').addEventListener('click', (e) => { const k = e.target.closest('button')?.dataset.steering; if (!k) return; setSteering(k); try { localStorage.setItem('kamote-rider-steering', k); } catch { /* not remembered */ } });
+// Fullscreen: a button in the menu, one beside the pause button, a row in the settings, and the V key
+const FULL = [...document.querySelectorAll('[data-full]')];
+function wide(on) { for (const b of FULL) { b.classList.toggle('out', on); b.setAttribute('aria-label', on ? 'Leave fullscreen' : 'Fullscreen'); } $('fullset').setAttribute('aria-pressed', on); $('fullset').lastElementChild.textContent = on ? 'On' : 'Off'; }
+for (const b of FULL) { b.hidden = !full.can; b.addEventListener('click', () => full.toggle()); }
+$('fullset').hidden = !full.can; $('fullset').addEventListener('click', () => full.toggle());
+$('fullsays').hidden = full.can || full.installed;
+$('fullsays').textContent = /iPhone|iPod/.test(navigator.userAgent) ? 'Fullscreen on iPhone: open the game in Safari, tap Share, then Add to Home Screen.' : 'Fullscreen is not allowed here. Open the game in its own browser tab.';
+full.watch((on, byButton) => { wide(on); if (!on && !byButton) pause(true); });
+wide(full.on);
 function shaky(on) {
   buzz.on = on;
   $('buzz').setAttribute('aria-pressed', on); $('buzz').lastElementChild.textContent = on ? 'On' : 'Off';
@@ -661,10 +695,11 @@ try { if (localStorage.getItem('kamote-rider-buzz') === 'off') shaky(false); } c
 $('buzz').addEventListener('click', () => { shaky(!buzz.on); buzz.play(80, 3); });
 addEventListener('keydown', (e) => {
   if (e.repeat) return;
-  if (e.code === 'KeyP' || e.code === 'Escape') { if (mode === 'replay') unplay(); else if (!menu.hidden && ['garage', 'how', 'settings', 'jobs', 'board', 'betting'].includes(menu.dataset.screen)) show('back'); else pause(mode === 'ride'); }
+  if (e.code === 'KeyP' || e.code === 'Escape') { if (mode === 'replay') unplay(); else if (!menu.hidden && ['garage', 'how', 'settings', 'jobs', 'board', 'betting', 'details'].includes(menu.dataset.screen)) show('back'); else pause(mode === 'ride'); }
   if (e.code === 'KeyM') toggleMute();
   if ((e.code === 'Enter' || e.code === 'KeyR') && mode === 'end' && endT > 0) { e.preventDefault(); quick(); return; }
   if (e.code === 'KeyC') setView(!eyes);
+  if (e.code === 'KeyV' && full.can && !(e.target instanceof HTMLInputElement)) full.toggle();
   if ((e.code === 'Enter' || e.code === 'Space') && mode !== 'ride' && !menu.hidden && !(e.target instanceof HTMLButtonElement)) { e.preventDefault(); menu.querySelector(`#${menu.dataset.screen} .main`)?.click(); }
 });
 addEventListener('blur', () => pause(true));
@@ -674,7 +709,7 @@ const canvas3 = view.renderer.domElement, waits = $('paused').querySelector('p')
 canvas3.addEventListener('webglcontextlost', () => { if (mode === 'replay') unplay(); pause(true); waits.textContent = 'Your device took the picture away for a moment. Getting it back.'; });
 canvas3.addEventListener('webglcontextrestored', () => { view.repaint(); waits.textContent = usual; });
 
-if (import.meta.env.DEV) window.game = { sound, garage, missions, replay, voice, rerun, show, get sim() { return sim; }, view, begin, finish, onEvent, goOn, get mode() { return mode; }, set mode(v) { mode = v; }, hud };
+if (import.meta.env.DEV) window.game = { input, sound, garage, missions, replay, voice, rerun, show, get sim() { return sim; }, view, begin, finish, onEvent, goOn, get mode() { return mode; }, set mode(v) { mode = v; }, hud };
 show('home');
 // Everything a ride needs is built, sent to the graphics chip and unpacked now, behind the loading screen
 const models = [...view.warm()];

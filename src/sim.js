@@ -4,7 +4,7 @@
 import { DROP_TEXT, ANIMALS } from './arms.js';
 import { inCity, zoneAt, startIn, WORLDS } from './lands.js';
 import { RIDES } from './extra.js';
-import { Trouble } from './trouble.js';
+import { Learn } from './learn.js';
 import { Road, HOLD } from './road.js';
 
 export const ROAD_HALF = 8;
@@ -12,14 +12,17 @@ export const LANES = [-6, -2, 2, 6];
 export const FIRST_LIGHT = 180; // this must sit in the middle of 40 m street pieces
 
 // Tuning: when each wave joins, in seconds after the first red light.
+export const ASK = 28; // so long the police only want the rider to stop: they ride alongside with a stop sign and hurt nobody. Whoever kicks or shoots at them ends it sooner
 export const STAGES = [
   { at: 0, name: 'Motorcycle cops', tip: 'They follow you. Do not slow down.', speed: 30, moto: 2, car: 0, buggy: 0 },
-  { at: 30, name: 'Patrol cars', tip: 'Kick them when they flash', speed: 33, moto: 3, car: 1, buggy: 0 },
-  { at: 65, name: 'Police chopper', tip: 'Get out of the red dots', speed: 35, moto: 3, car: 2, buggy: 0 },
-  { at: 105, name: 'Tanks', tip: 'Leave the red circle before the shell lands', speed: 37, moto: 4, car: 2, buggy: 0 },
-  { at: 145, name: 'Attack buggies', tip: 'They pass you and drop mines', speed: 39, moto: 4, car: 3, buggy: 1 },
-  { at: 185, name: 'Missiles', tip: 'Swerve when the circle locks', speed: 41, moto: 5, car: 3, buggy: 1 },
+  { at: 62, name: 'Patrol cars', tip: 'Kick them when they flash', speed: 33, moto: 3, car: 1, buggy: 0 },
+  { at: 105, name: 'Police chopper', tip: 'Get out of the red dots', speed: 35, moto: 3, car: 2, buggy: 0 },
+  { at: 150, name: 'Tanks', tip: 'Leave the red circle before the shell lands', speed: 37, moto: 4, car: 2, buggy: 0 },
+  { at: 195, name: 'Attack buggies', tip: 'They pass you and drop mines', speed: 39, moto: 4, car: 3, buggy: 1 },
+  { at: 240, name: 'Missiles', tip: 'Swerve when the circle locks', speed: 41, moto: 5, car: 3, buggy: 1 },
 ];
+
+const LATE = STAGES[5].at + 35; // from here on it gets harder without end
 
 export const TRAFFIC = {
   sedan: { hw: 0.95, hl: 2.2 }, taxi: { hw: 0.95, hl: 2.2 }, jeepney: { hw: 1.1, hl: 3.2 },
@@ -57,8 +60,8 @@ export function seeded(n) {
 export const NITRO = { start: 0.2, gain: 0.07, least: 0.2, push: 13 };
 const CRUISE = 1.08; // the bike itself, without nitro
 
-export class Sim extends Trouble {
-  constructor(seed = 1, startStage = 0, up = {}, ride = 'moto', land = 'jungle', way = 'two') {
+export class Sim extends Learn {
+  constructor(seed = 1, startStage = 0, up = {}, ride = 'moto', land = 'jungle', way = 'two', plan = null) {
     super();
     this.oneway = way === 'one'; // all four lanes go the rider's way
     startIn(land);
@@ -67,6 +70,7 @@ export class Sim extends Trouble {
     this.nextId = 1;
     this.time = 0;
     this.up = { engine: 0, nitro: 0, tires: 0, head: 0, feet: 0, stash: 0, ...up }; // garage levels, 0 to 3
+    this.angered = false; // have the police stopped asking?
     this.chase = -1; // seconds since the first red light, -1 before it
     this.startStage = startStage;
     this.stage = 0; // 0 = not wanted yet, 1..6 = STAGES[stage-1]
@@ -97,6 +101,7 @@ export class Sim extends Trouble {
     this.extras(ride);
     this.trouble();
     this.stunts();
+    this.learn(plan);
     this.p.nitro += this.up.nitro * 0.08;
     this.p.grenades += this.up.stash * 2;
     if (this.up.stash > 1) this.p.freezes = 1;
@@ -150,6 +155,7 @@ export class Sim extends Trouble {
     this.stepPickups();
     this.stepErrands(dt);
     this.stepBust(w);
+    this.stepLearn(dt);
   }
 
   stepPlayer(dt, input) {
@@ -258,7 +264,7 @@ export class Sim extends Trouble {
       this.emit('hit', { damage: damage * 0.5, source });
       return true;
     }
-    p.armor = Math.max(0, p.armor - damage * (1.35 + this.hard * 0.45 + Math.max(0, this.chase - 220) / 500) * (1 - this.up.head * 0.1) * this.ride.hurt * (this.stage < 2 ? 0.75 : 1)); // the first wave is for learning
+    p.armor = Math.max(0, p.armor - damage * (1.35 + this.hard * 0.45 + Math.max(0, this.chase - LATE) / 500) * (1 - this.up.head * 0.1) * this.ride.hurt * (this.stage < 2 ? 0.75 : 1) * (this.lesson ? 0.5 : 1)); // the first wave is for learning
     this.combo = this.has('combo') ? this.combo >> 1 : 0;
     p.nitro = Math.max(0, p.nitro - 0.12);
     this.emit('hit', { damage, source });
@@ -325,12 +331,23 @@ export class Sim extends Trouble {
     }
   }
 
+  // The polite beginning
+  get asking() { return this.chase >= 0 && this.chase < ASK && !this.angered; }
+  provoke() { if (this.asking && !this.lesson) this.angry(); } // the kick of the first lesson is free
+  angry() {
+    this.angered = true; this.truce = Math.max(this.truce || 0, 3); // time to hear it before the first kick
+    for (const c of this.cops) if (c.state === 'signal') { c.state = 'retreat'; c.t = 1.5; }
+    this.emit('serious');
+  }
+
   newChopper() { this.chopper = { x: 14, d: this.p.d - 60, y: 16, fireT: 4.5, aimX: this.p.x }; }
 
   stepDirector(dt, w) {
     const p = this.p;
     if (this.chase >= 0) {
+      const asked = this.asking;
       this.chase += w;
+      if (asked && !this.asking) this.angry(); else if (!this.angered && this.chase >= ASK) this.angered = true;
       let s = 0;
       while (s < STAGES.length && this.chase >= STAGES[s].at) s++;
       if (s !== this.stage) {
@@ -343,7 +360,7 @@ export class Sim extends Trouble {
         if (s === 6) this.missileT = 2.5;
       }
       const S = this.crowd || STAGES[s - 1], calm = this.calm > 0 && !this.leg;
-      const late = Math.max(0, this.chase - 220) / 90 + this.hard; // endless ramp after the last wave
+      const late = Math.max(0, this.chase - LATE) / 90 + this.hard; // endless ramp after the last wave
       if (!calm && (this.copT -= w) <= 0) {
         const open = ['buggy', 'car', 'moto'].filter((k) => this.cops.filter((c) => c.kind === k).length < S[k] + (late > 1.5 ? 1 : 0));
         if (open.length) this.addCop(open[0]);
@@ -380,10 +397,10 @@ export class Sim extends Trouble {
     if (p.d + 180 > this.nextKamote) {
       const x = this.pick([-4, 0, 4, 4, 0]);
       for (let i = 0; i < 5; i++) this.pickups.push({ id: this.nextId++, kind: 'kamote', x, d: this.nextKamote + i * 7 });
-      this.nextKamote += this.range(130, 220);
+      this.nextKamote += this.range(280, 440);
     }
     if ((this.wrenchT -= dt) <= 0) {
-      this.wrenchT = this.range(17, 24);
+      this.wrenchT = this.range(26, 36);
       if (p.armor < 80) this.pickups.push({ id: this.nextId++, kind: 'wrench', x: this.pick([-4, 0, 4]), d: p.d + 170 });
     }
   }
@@ -485,7 +502,7 @@ export class Sim extends Trouble {
   // Police mostly follow. They hang back in line behind the rider, close in when the rider slows down or has just been hit,
   // and one after the other, later two at a time, they come alongside to ram. That is the moment to kick.
   stepCops(dt) {
-    const p = this.p, slow = p.v < 17, turn = this.cops.filter((c) => !c.flung && ['close', 'windup', 'ram'].includes(c.state)).length >= (this.stage > 1 || this.leg === 'swarm' ? 2 : 1), aiming = this.cops.some((c) => !c.dead && !c.flung && (c.state === 'windup' || c.state === 'ram')); // two come close, but only one at a time strikes
+    const p = this.p, slow = p.v < 17, turn = this.cops.filter((c) => !c.flung && ['signal', 'close', 'windup', 'ram'].includes(c.state)).length >= (this.stage > 2 || this.leg === 'swarm' ? 2 : 1), aiming = this.cops.some((c) => !c.dead && !c.flung && (c.state === 'windup' || c.state === 'ram')); // two come close, but only one at a time strikes
     this.truce = Math.max(0, (this.truce ?? 1.5) - dt * (1 + Math.max(0, this.stars - 2) * 0.15));
     let line = 0, busy = turn, pack = 0, struck = aiming;
     const boxed = this.cops.some((c) => c.state === 'front');
@@ -497,7 +514,7 @@ export class Sim extends Trouble {
       let relT = c.bike ? 0.4 : 0;
       let xT = p.x + c.side * (c.hw + 2.7 + this.wide);
       let grip = 5;
-      if (Math.abs(xT) > ROAD_HALF - 0.3) { c.side *= -1; xT = p.x + c.side * (c.hw + 2.7 + this.wide); }
+      if (Math.abs(xT) > ROAD_HALF - 0.3 && c.state !== 'signal') { c.side *= -1; xT = p.x + c.side * (c.hw + 2.7 + this.wide); }
 
       if (c.state === 'flee') { // the rival to catch: fast, but not for ever
         relT = Math.max(1.6, 34 - c.age * 1.5 - (p.boosting ? 16 : 0) - this.flow * 8);
@@ -527,9 +544,12 @@ export class Sim extends Trouble {
         if (!slow) xT = clamp(p.x * 0.75 + c.side * (1.2 + line * 0.5), -7, 7);
         grip = 2.2;
         if ((c.t -= dt) <= 0 && !busy && this.truce <= 0 && rel > -30) {
-          if (c.kind === 'car' && !boxed && !this.boss && this.rnd() < 0.45) { c.state = 'front'; c.t = 5; this.truce = 1.5; this.emit('boxin'); } else { c.state = 'close'; c.t = 0.35; }
+          if (this.asking) { c.state = 'signal'; c.side = p.x > 0 ? -1 : 1; c.t = this.range(3.6, 4.8) * (this.teachKick ? 2 : 1); this.emit('signal'); } else if (c.kind === 'car' && !boxed && !this.boss && this.rnd() < 0.45) { c.state = 'front'; c.t = 5; this.truce = 1.5; this.emit('boxin'); } else { c.state = 'close'; c.t = 0.35; }
           busy = true;
         }
+      } else if (c.state === 'signal') { // next to the rider, at a distance, with the stop sign up
+        relT = 1.3; xT = clamp(p.x + c.side * (c.hw + (this.teachKick ? 1.7 : 3.3) + this.wide), -ROAD_HALF, ROAD_HALF); grip = 3;
+        if (rel > -6 && (c.t -= dt) <= 0) { c.state = 'retreat'; c.t = 2; this.truce = 1.5; }
       } else if (c.state === 'close') {
         if (rel < -40) { c.state = 'chase'; c.t = 3; }
         else if (Math.abs(rel) < 2.4 && (c.t -= dt) <= 0 && !struck) { struck = true; c.state = 'windup'; c.t = 0.72 - Math.min(0.22, this.hard * 0.22); this.emit('windup', { kind: c.kind }); }
@@ -607,6 +627,7 @@ export class Sim extends Trouble {
         const shoving = p.vx * dir > 3.5;
         if (p.mad > 0) this.killCop(c, 'KAMOTE MODE');
         else if (this.ride.ram && c.bike) this.killCop(c, 'CRUSHED');
+        else if (this.asking) { if (c.state === 'signal') { c.state = 'retreat'; c.t = 1.5; this.truce = 1.5; } } // a touch is no attack yet: they only fall back
         else if (c.bike && (p.boosting || (shoving && c.state !== 'ram'))) {
           this.killCop(c, 'TAKEDOWN');
         } else if (c.state === 'ram') {
@@ -653,7 +674,7 @@ export class Sim extends Trouble {
     this.cops = this.cops.filter((c) => !c.dead && c.d - p.d > -80 && c.d - p.d < 260);
   }
 
-  retreat(c) { if (c.kind === 'swat' || (c.kind === 'buggy' && c.mines <= 0)) { c.state = 'leave'; return; } if (c.state === 'ram' || c.state === 'windup') this.truce = Math.max(0.7, 2.6 - this.stage * 0.3 - this.hard); c.state = 'retreat'; c.t = this.range(0.9, 1.8); }
+  retreat(c) { if (c.kind === 'swat' || (c.kind === 'buggy' && c.mines <= 0)) { c.state = 'leave'; return; } if (c.state === 'ram' || c.state === 'windup') this.truce = Math.max(0.7, 3.8 - this.stage * 0.5 - this.hard); c.state = 'retreat'; c.t = this.range(0.9, 1.8); }
 
   addTank() {
     const d = this.p.d + 240;

@@ -34,6 +34,8 @@ const LINES = {
   panda: ['me', 1, 'Aww, panda! So cute! Tabi!'],
   camel: ['me', 1, 'Camel?! Bakit may camel?!'],
   stage: ['police', 1, 'Stop! Stop in the name of... basta, stop!', "Pulis 'to! You cannot escape!", 'Attention, all units! May kamote, naka-motor!', "Hinto! Don't you try me, ha!"],
+  pull: ['police', 1, 'Stop! Stop in the name of... basta, stop!', "Pulis 'to! You cannot escape!"],
+  signal: ['police', 0.6, "Hinto! Don't you try me, ha!", 'Stop! Stop in the name of... basta, stop!', "Hinto! Last warning na 'yan! Last na talaga!"],
   bare: ['police', 1, 'No helmet! No license! No brain!'],
   chopper: ['police', 1, "Chopper! Sundan mo 'yan!"],
   star: ['police', 0.6, "Backup! Backup! Bilisan n'yo!", "All units! Hulihin 'yan!"],
@@ -122,12 +124,13 @@ export class Voice {
   light(said) { for (const { el, at } of this.words) el.className = said > at ? 'said' : ''; }
   hear(e) {
     if (e.type === 'over') { this.hangUp(); if (e.why === 'busted') this.say('busted'); }
-    else if (e.type === 'stage') { if (this.say(e.stage === 3 ? 'chopper' : e.stage === 2 && !this.helmet ? 'bare' : 'stage') && e.stage !== 3) this.then('excuse'); }
+    else if (e.type === 'stage') { if (this.say(e.stage === 1 ? 'pull' : e.stage === 3 ? 'chopper' : e.stage === 2 && !this.helmet ? 'bare' : 'stage') && e.stage !== 3) this.then('excuse'); }
+    else if (e.type === 'serious') this.say('harder');
     else if (e.type === 'boom' && e.cop) this.say(Math.random() < 0.5 ? 'down' : 'copdown');
     else if (e.type === 'trouble') { if (e.kind === 'roadblock') this.say('roadblock'); }
     else if (e.type === 'trick') { if (this.say(e.kind) && Math.random() < 0.5) this.then('circus'); }
     else if (e.type === 'land') { if (e.bad) this.say('badland'); }
-    else if (e.type === 'gate') { if (e.n === 4) this.say('harder'); else if (e.n === 8) this.say('hardest'); else if (this.say(e.fast ? 'gatefast' : e.clean ? 'gateclean' : 'gate')) this.then('slipped'); }
+    else if (e.type === 'gate') { if (e.n === 8) this.say('hardest'); else if (this.say(e.fast ? 'gatefast' : e.clean ? 'gateclean' : 'gate')) this.then('slipped'); }
     else if (e.type === 'goback') { if (this.say('goback')) this.then('back'); }
     else if (e.type === 'boxin') this.say('windup');
     else if (e.type === 'job') { if (e.kind === 'cake') this.say('jobcake'); else if (e.kind === 'pandesal') this.say('jobsafe'); }

@@ -211,7 +211,7 @@ export class Extra extends Arms {
     this.emit('boom', { x: b.x, d: b.d, y: 2, size: 2.6, v: b.v * 0.6, kind: b.kind, id: b.id });
     this.award(5000, 'BOSS DESTROYED', b.x, b.d);
     this.fuse(b.x, b.d, 7, 6);
-    ['nuke', 'bazooka', 'freeze'].forEach((item, i) => this.pickups.push({ id: this.nextId++, kind: 'crate', item, x: [0, 4, -4][i], d: b.d + 25 + i * 18 }));
+    this.pickups.push({ id: this.nextId++, kind: 'crate', item: this.pick(['nuke', 'bazooka', 'freeze']), x: this.pick([-4, 0, 4]), d: b.d + 35 });
     this.pickups.push({ id: this.nextId++, kind: 'wrench', x: 0, d: b.d + 85 });
   }
 }

@@ -4,11 +4,11 @@ const KEY = 'kamote-rider-bets-1', at = (n) => (s) => `${Math.min(n, s.gates || 
 const before = (n, id, k) => ({ won: (s) => (s[id] || 0) >= k, lost: (s) => (s.gates || 0) >= n && (s[id] || 0) < k, now: (s) => `${Math.min(k, Math.floor(s[id] || 0))}/${k}` });
 export const BETS = {
   dry: { text: 'No nitro until checkpoint 5', short: 'No nitro', won: (s) => s.gates >= 5, lost: (s) => s.gates < 5 && s.burn > 0, now: at(5) },
-  kicks: { text: 'Kick 12 police before checkpoint 4', short: 'Kick police', ...before(4, 'kicked', 12) },
+  kicks: { text: 'Kick 12 police before checkpoint 6', short: 'Kick police', ...before(6, 'kicked', 12) },
   clean: { text: 'Checkpoint 4 with 4 hits or less', short: 'Hits', won: (s) => s.gates >= 4 && !(s.hurts > 4), lost: (s) => s.hurts > 4, now: (s) => `${s.hurts || 0}/4` },
-  parcel: { text: 'Deliver 2 packages before checkpoint 4', short: 'Deliver', ...before(4, 'delivered', 2) },
+  parcel: { text: 'Deliver 3 packages before checkpoint 6', short: 'Deliver', ...before(6, 'delivered', 3) },
   far: { text: 'Reach checkpoint 7', short: 'Checkpoint', won: (s) => s.gates >= 7, lost: () => false, now: at(7) },
-  hide: { text: 'Lose the police before checkpoint 3', short: 'Lose the police', ...before(3, 'escapes', 1) },
+  hide: { text: 'Lose the police before checkpoint 5', short: 'Lose the police', ...before(5, 'escapes', 1) },
 };
 const IDS = Object.keys(BETS);
 

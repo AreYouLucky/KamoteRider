@@ -195,6 +195,9 @@ export class View {
     this.city.prepare(sim.p.d);
     const all = this.rows, show = (m) => { m.visible = true; m.position.set(0, 0, -sim.p.d - 26); };
     this.render(sim, 1 / 60, true); // the street and the rider first
+    if (this.mode === 'auto') this.measure(sim); // now, because everything is prepared for the way of drawing that was chosen
+    // Shadows as well, also when they are off: they may come on between two rides
+    const map = this.renderer.shadowMap, on = map.autoUpdate; map.autoUpdate = true;
     for (let i = 0; i < all.length; i += 9) {
       const some = all.slice(i, i + 9);
       for (const near of [true, false]) { for (const m of some) { show(m); m.userData.isNear = null; setDetail(m, near); } this.render(sim, 1 / 60, true); }
@@ -203,14 +206,16 @@ export class View {
     }
     // Everything that is hidden most of the time, once: reflections in the wet road, the twister, rings, beams. Otherwise the first rain stops the game for a moment
     // Also what lies outside the picture (nuke, blast rings) and the view over the handlebars: the chip needs up to a second for each new kind of surface
-    const hidden = [], culled = [], cam = this.camera.layers.mask;
-    this.scene.traverse((o) => { if (!o.visible) { hidden.push(o); o.visible = true; } if (o.frustumCulled) { culled.push(o); o.frustumCulled = false; } });
-    this.camera.layers.enableAll(); this.renderer.render(this.scene, this.camera); this.camera.layers.mask = cam;
+    const hidden = [], culled = [], cast = [], cam = this.camera.layers.mask;
+    this.scene.traverse((o) => { if (!o.visible) { hidden.push(o); o.visible = true; } if (o.frustumCulled) { culled.push(o); o.frustumCulled = false; } if (o.userData.throws && !o.castShadow) { cast.push(o); o.castShadow = true; } });
+    this.camera.layers.enableAll(); if (this.composer) this.composer.render(); else this.renderer.render(this.scene, this.camera); this.camera.layers.mask = cam;
+    map.autoUpdate = on;
     for (const o of hidden) o.visible = false;
     for (const o of culled) o.frustumCulled = true;
+    for (const o of cast) o.castShadow = false;
     await new Promise((r) => setTimeout(r));
     this.eyes = true; this.render(sim, 1 / 60, true); this.eyes = false; this.render(sim, 1 / 60, true);
-    this.rows = null; if (this.mode === 'auto') this.measure(sim); this.reset();
+    this.rows = null; this.reset();
   }
 
   resize() {
@@ -224,14 +229,15 @@ export class View {
   }
 
   // After the graphics chip has lost everything: the painted skies and reflections. The rest comes back by itself.
-  repaint() { this.city.makeSkylights(); this.city.heaven.fresh = true; if (this.renderer.shadowMap.autoUpdate) this.renderer.shadowMap.needsUpdate = true; this.setLevel(Math.max(0, Math.min(this.level, 3) - 1)); this.can = this.level; }
+  repaint() { this.city.makeSkylights(); this.city.heaven.fresh = true; if (this.renderer.shadowMap.autoUpdate) this.renderer.shadowMap.needsUpdate = true; this.setLevel(Math.max(0, Math.min(this.level, 3) - 1), true); this.can = this.level; }
 
   // auto = as good as this device can do smoothly, best = everything on, fast = as light as possible
   setGraphics(mode) {
     this.mode = mode;
-    this.setLevel(mode === 'best' ? STRONG : mode === 'fast' ? FAST : Math.min(this.can ?? 9, this.touch ? PHONE : this.light ? SMALL : STRONG));
+    this.setLevel(mode === 'best' ? STRONG : mode === 'fast' ? FAST : Math.min(this.can ?? 9, this.touch ? PHONE : this.light ? SMALL : STRONG), true);
   }
-  setLevel(n) {
+  // Turning the glow on or off means preparing every surface anew, which stops the picture. So that only happens when fresh = true, never because a ride gets slow
+  setLevel(n, fresh) {
     const L = LEVELS[(this.level = n)];
     this.pixels = this.mode === 'best' ? 5e6 : L.pixels; this.plain = !L.edges;
     this.late = this.count = 0;
@@ -239,14 +245,14 @@ export class View {
     this.bits.rich = [0.3, 0.36, 0.45, 0.5, 0.55, 0.7, 1][n]; // smoke and sparks
     // Without shadows the map stays as it is, pushed off the road: everything counts as lit, and nothing has to be built anew
     this.renderer.shadowMap.autoUpdate = L.shadows; if (!L.shadows) this.city.sun.shadow.matrix.makeTranslation(9, 9, 9);
-    if (L.glow && !this.composer) {
+    if (L.glow && !this.composer && fresh) {
       this.composer = new EffectComposer(this.renderer, new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 }));
       this.composer.addPass(new RenderPass(this.scene, this.camera));
       this.composer.renderTarget1.depthTexture = new THREE.DepthTexture(4, 4); this.composer.renderTarget2.depthTexture = new THREE.DepthTexture(4, 4);
       if (!this.still) this.composer.addPass((this.smear = new MotionBlur(this.camera)));
       this.composer.addPass(new UnrealBloomPass(new THREE.Vector2(4, 4), 0.14, 0.5, 1.4));
       this.composer.addPass(new OutputPass());
-    } else if (!L.glow && this.composer) { this.composer.dispose(); this.composer = this.smear = null; }
+    } else if (!L.glow && this.composer && fresh) { this.composer.dispose(); this.composer = this.smear = null; }
     this.resize();
   }
 
@@ -259,18 +265,19 @@ export class View {
       const ms = [0, 0, 0, 0, 0].map(draw).sort((a, b) => a - b)[2];
       this.took.push([this.level, +ms.toFixed(1)]);
       if (ms < 14.2 || this.level <= (this.touch ? 1 : 0)) break; // 16.7 is the limit for 60 pictures a second
-      this.setLevel(this.level - 1);
+      this.setLevel(this.level - 1, true);
     }
     this.can = this.level;
   }
 
   // While riding: too many late pictures, and it goes down one step. Up again only between two rides, after a long smooth one (reset).
-  watchSpeed(dt) {
-    if (this.mode !== 'auto') return;
+  // The step itself can stop the picture for a moment. So one long gap is no reason for it, and during a boss fight only a ride that is slow nearly all the time.
+  watchSpeed(dt, boss) {
+    if (this.mode !== 'auto' || dt > 0.25) return;
     const n = dt > 0.06 ? 6 : 1; // very slow: help comes after a second, not after ten
     this.count += n; if (dt > 1 / 48) this.late += n;
     if (this.count < 90) return;
-    if (this.late > 27 && this.level) { this.can = this.level - 1; if (this.tried) this.top = this.can; this.smooth = 0; this.setLevel(this.can); } else { this.smooth = this.late < 4 ? (this.smooth || 0) + 1 : 0; this.count = this.late = 0; }
+    if (this.late > (boss ? 70 : 27) && this.level) { this.can = this.level - 1; if (this.tried) this.top = this.can; this.smooth = 0; this.setLevel(this.can); } else { this.smooth = this.late < 4 ? (this.smooth || 0) + 1 : 0; this.count = this.late = 0; }
   }
 
   // The bike and rider as they come out of the garage
@@ -323,7 +330,7 @@ export class View {
   }
 
   reset() {
-    if (this.mode === 'auto' && this.smooth > 25 && this.level < Math.min(this.top ?? 9, this.touch ? 3 : this.light ? SMALL : STRONG)) { this.smooth = 0; this.tried = true; this.can = this.level + 1; this.setLevel(this.can); }
+    if (this.mode === 'auto' && this.smooth > 25 && this.level < Math.min(this.top ?? 9, this.touch ? 3 : this.light ? SMALL : this.composer ? STRONG : STRONG - 1)) { this.smooth = 0; this.tried = true; this.can = this.level + 1; this.setLevel(this.can); }
     this.setMount(null);
     for (const e of this.models.values()) this.garage.give(e.m);
     this.models.clear();
@@ -342,7 +349,7 @@ export class View {
 
   handle(e, sim) {
     const p = sim.p;
-    if (e.type === 'ride_do' && e.kind === 'friend') this.thrown.push({ id: `slip${this.frame}`, x: p.x, d: p.d, to: e, t: 0 });
+    if (e.type === 'ride_do' && e.kind === 'friend') this.thrown.push({ id: 2e6 + this.frame, x: p.x, d: p.d, to: e, t: 0 });
     else if (e.type === 'ride_do' && e.kind === 'mechanic') this.bits.sparks(p.x, 0.6, -p.d + 0.6, 14, -p.v);
     else if (e.type === 'escape' && e.how === 'jacket') for (let i = 0; i < 26; i++) this.bits.add(p.x + (Math.random() - 0.5), 1 + Math.random(), -p.d, (Math.random() - 0.5) * 7, Math.random() * 5, -p.v + (Math.random() - 0.5) * 5, 0.3, 0.5, STAR, SPARK);
     else if (e.type === 'weak') { this.bits.sparks(e.x, 1.6, -e.d + 2, 30, -p.v * 0.6); this.shake = Math.max(this.shake || 0, 0.5); }
@@ -436,8 +443,10 @@ export class View {
     if (u.wheels && Math.abs(gone) < 6) for (const w of u.wheels) w.rotation.x += Math.max(-0.55, Math.min(0.55, gone / w.userData.r));
   }
 
-  sync(list, kind, dt, place) {
-    for (const o of list) {
+  // One broken object is left out and reported once. It must never stop the whole picture
+  sync(list, kind, dt, place) { for (const o of list) try { this.put(o, kind, dt, place); } catch (e) { if (this.told !== e.message) console.error(this.told = e.message, o.kind, e.stack); } }
+  put(o, kind, dt, place) {
+    {
       let e = this.models.get(o.id);
       if (!e) { e = { m: this.garage.take(kind(o), o.id), kind: o.kind }; this.models.set(o.id, e); }
       e.seen = this.frame;
@@ -661,6 +670,7 @@ export class View {
       }
       const jolt = this.jolts.get(o.id);
       if (jolt > 0.02) { const w = Math.sin(jolt * 14) * jolt; g.rotation.z += w * (bike ? 0.2 : 0.03); g.rotation.y += w * (bike ? 0.1 : 0.02); this.jolts.set(o.id, jolt * Math.exp(-dt * 7)); }
+      if (g.userData.sign) { const q = g.userData.sign, up = o.state === 'signal'; q.visible = up; if (up) q.rotation.z = Math.sin(t * 5 + o.id) * 0.16; }
       if (!g.userData.beacons) return;
       const [red, blue] = g.userData.beacons;
       const warn = o.state === 'windup' || o.state === 'ram';
@@ -868,7 +878,7 @@ export class View {
     g.end(scale, haze * 0.8); w.end(scale, haze * 0.8);
     let cop = null;
     for (const c of sim.cops) if (!c.civil) if (!cop || Math.abs(c.d - sim.p.d) < Math.abs(cop.d - sim.p.d)) cop = c;
-    const reach = sim.kickable;
+    const reach = (!sim.asking || sim.teachKick) && sim.kickable; // no hint to kick while they still ask
     this.mark.visible = !!reach;
     if (reach) { const now = reach.state === 'windup' || reach.state === 'ram', r = (reach.bike ? 1.5 : 2.5) * (now ? 1.1 + Math.sin(t * 26) * 0.1 : 1); this.mark.position.set(reach.x, 0.07, -reach.d); this.mark.scale.set(r, r * 1.15, 1); this.mark.material.color.set(now ? '#ff3a1c' : '#ffc42e'); }
     this.splash.visible = !!cop;

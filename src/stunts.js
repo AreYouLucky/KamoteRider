@@ -19,7 +19,7 @@ export class Stunts {
   }
 
   // How hard it is now: 0 at the start, 1 from the ninth gate on. Everything that gets harder looks here.
-  get hard() { return Math.min(1, this.gateN / 9); }
+  get hard() { return Math.max(0, Math.min(1, (this.gateN - 2) / 9)); }
 
   // The kick button does tricks in the air, and on the back wheel when nobody is near enough to kick
   get canTrick() {

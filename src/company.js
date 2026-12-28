@@ -22,8 +22,8 @@ export class Company extends Errands {
   passed(n) {
     super.passed(n);
     if (this.mate && --this.mate.gates <= 0) this.getOff();
-    if (!this.mate && n % 2 === 0) this.offerMates();
-    this.hideAt = this.gate0 + 470; // half way to the next gate
+    if (!this.mate && n % 2 === 0 && this.open('mate')) this.offerMates();
+    if (this.open('hide')) this.hideAt = this.gate0 + 470; // half way to the next gate
   }
 
   // ---------- Hide ----------

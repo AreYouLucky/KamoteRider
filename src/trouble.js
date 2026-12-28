@@ -15,7 +15,7 @@ export const THINGS = {
   chicken: { hw: 0.2, hl: 0.25, dmg: 0, hp: 1, points: 40, label: 'MANOK!' },
 };
 // One of these at a time, never while a boss is around. from = the wave it can start in
-const EVENTS = { works: 1, rage: 1, roadblock: 2, gang: 2, riot: 2, mob: 2, twister: 2, swat: 3 };
+const EVENTS = { works: 1, rage: 2, roadblock: 3, gang: 2, riot: 3, mob: 3, twister: 2, swat: 4 };
 export const MAD = 7; // seconds of Kamote mode
 
 export class Trouble extends Weak {
@@ -58,9 +58,10 @@ export class Trouble extends Weak {
     this.stepThings(w);
     this.stepTwister(w);
     this.stepSmall(w);
-    if (!this.stage || this.boss || (!this.leg && this.calm > 0) || ['blocks', 'ramps', 'rival', 'swarm', 'blitz'].includes(this.leg) || (this.eventT -= w) > 0) return;
+    if (!this.stage || this.asking || this.boss || (!this.leg && this.calm > 0) || ['blocks', 'ramps', 'rival', 'swarm', 'blitz'].includes(this.leg) || (this.eventT -= w) > 0) return;
     if (!this.bag.length) {
       this.bag = Object.keys(EVENTS).filter((k) => EVENTS[k] <= this.stage && k !== this.lastEvent);
+      if (!this.bag.length) this.bag = ['works']; // at first there is nothing else
       for (let i = this.bag.length - 1; i > 0; i--) { const j = Math.floor(this.rnd() * (i + 1)); [this.bag[i], this.bag[j]] = [this.bag[j], this.bag[i]]; }
     }
     const kind = this.bag[0];

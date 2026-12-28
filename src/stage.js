@@ -16,13 +16,26 @@ function measure() {
 measure();
 addEventListener('resize', measure);
 
-// Once per visit: the whole screen, sideways. Where the browser does not allow it, the turned stage does the job.
-let asked = false;
-export function fill() {
-  if (asked || !phone()) return;
-  asked = true;
-  try { document.documentElement.requestFullscreen?.({ navigationUI: 'hide' })?.then(() => screen.orientation?.lock?.('landscape')).catch(() => {}); } catch { /* stays as it is */ }
-}
+// The whole screen. A phone goes there by itself with the first ride, sideways; a computer when the player asks. The choice is remembered.
+// iPhones do not offer it to web pages: there the game has to be put on the home screen.
+const KEY = 'kamote-rider-fullscreen', root = document.documentElement, now = () => document.fullscreenElement || document.webkitFullscreenElement;
+const wish = () => { try { return localStorage.getItem(KEY); } catch { return null; } };
+export const full = {
+  can: !!(document.fullscreenEnabled || document.webkitFullscreenEnabled), asked: false,
+  installed: matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches || navigator.standalone === true,
+  get on() { return !!now(); },
+  async enter() {
+    try { await (root.requestFullscreen ? root.requestFullscreen({ navigationUI: 'hide' }) : root.webkitRequestFullscreen()); } catch { return false; }
+    if (phone()) try { await screen.orientation.lock('landscape'); } catch { /* the turned stage does the job */ }
+    return true;
+  },
+  leave() { this.left = true; try { (document.exitFullscreen || document.webkitExitFullscreen).call(document)?.catch?.(() => {}); } catch { /* already out */ } },
+  // The button. left = the player asked for it, so the ride goes on
+  async toggle() { const on = !this.on; if (on && !(await this.enter())) return; if (!on) this.leave(); try { localStorage.setItem(KEY, on ? 'on' : 'off'); } catch { /* not remembered */ } },
+  // With the start of a ride, once per visit
+  fill() { if (this.asked || !this.can || this.on) return; this.asked = true; const w = wish(); if (w === 'on' || (w !== 'off' && phone())) this.enter(); },
+  watch(say) { for (const type of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(type, () => { const byButton = this.left; this.left = false; say(this.on, byButton); }); },
+};
 
 // Lists on a turned page follow the thumb, and coast when it lets go
 let drag = null, coast = 0;

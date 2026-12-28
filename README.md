@@ -12,6 +12,7 @@ A score-based 3D motorcycle game built with three.js. Weave through golden-hour 
 | --- | --- |
 | A D or arrows | Steer |
 | Space or Shift | Nitro |
+| V | Fullscreen (also a button in the menu, in the settings and during the ride) |
 | W / S | Wheelie and faster / brake |
 | F or left click | Shoot |
 | E | Kick, or a trick in the air and on the back wheel |
@@ -63,6 +64,12 @@ Music: `src/tune.js` fades between chase, hot (many police) and boss; `LOUD` and
 - `npm run build:one` puts everything into one file, `dist-one/index.html`, which opens with a double-click.
 
 ## Speed and difficulty
+
+**The first ride and what opens later** are in src/learn.js: `STEPS` (steering, kicking, nitro, one at a time, in the line at the top) and `OPEN` (after how many checkpoints, counted over all rides, deliveries, hiding places, passengers and bets open). Players with progress from before keep everything. How to play has a button for the lesson. `node test/learn.mjs` checks it.
+
+**A calm start.** After the red light the police only ask: they ride alongside with a HINTO sign for `ASK` seconds (src/sim.js). Then, or after an attack by the rider, they kick. The later waves are in `STAGES`. `node test/pace.mjs` checks this and how many weapons and power-ups lie on the road.
+
+**No stops during a ride.** `ready()` in src/view.js draws everything once behind the loading screen, in the same way as the ride will (with glow and shadows). The glow only changes between rides, and a model that cannot be drawn is left out and reported in the console.
 
 - `src/view.js`, `LEVELS`: seven steps from light to everything on. The loading screen measures the device and picks one. During a ride it only goes down, between rides it may go up again.
 - `src/sim.js`, `NITRO` and `CRUISE`: how much nitro there is and how fast the bike rides without it.
