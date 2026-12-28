@@ -104,6 +104,16 @@ export function onRoad(out, x, y, d) {
   return dir;
 }
 
+// Frustum culling on a bent road: three.js asks where a thing stands on the straight road and would leave out what is really in the picture
+// (and draw what is not). So the ball round it is laid along the road first. eye = this is the camera and not the sun making shadows.
+const F = THREE.Frustum.prototype, planes = F.setFromProjectionMatrix, inside = F.intersectsSphere, BALL = new THREE.Sphere();
+F.setFromProjectionMatrix = function (m, ...more) { const e = m.elements; this.eye = !(e[3] === 0 && e[7] === 0 && e[11] === 0); return planes.call(this, m, ...more); };
+F.intersectsSphere = function (s) {
+  if (!this.eye || s.radius > 40) return inside.call(this, s);
+  onRoad(BALL.center, s.center.x, s.center.y, -s.center.z); BALL.radius = s.radius * 1.3 + 0.3; // outside of a bend things are drawn apart
+  return inside.call(this, BALL);
+};
+
 // The other way round: which (x, d) of the straight road is seen at the real place X, Z? x and d = a first guess. out = (x, 0, d)
 const TRY = new THREE.Vector3();
 export function offRoad(out, X, Z, x, d) {

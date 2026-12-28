@@ -1,5 +1,5 @@
 import { inCity, zoneAt, GROUND, WORLDS } from './lands.js';
-import { Drive } from './drive.js';
+import { Company } from './company.js';
 // Everything that shoots, kicks, burns or gets blown up. Sim extends this; no drawing here.
 const ROAD = 8;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -34,7 +34,7 @@ const FLIP = Math.PI * 2;
 // On the left the rider only shoots beside and ahead: nothing further back than this
 const LEFT_BACK = 1.5;
 
-export class Arms extends Drive {
+export class Arms extends Company {
   arm() {
     Object.assign(this.p, { gun: 'none', ammo: Infinity, grenades: 0, freezes: 0, nukes: 0, fireT: 0, kickT: 0, throwT: 0, aim: null, shotAge: 9, kickAge: 9, kickSide: 1 });
     this.earned = 0; // kicks counted towards the next weapon
@@ -113,13 +113,13 @@ export class Arms extends Drive {
     const off = p.flip % FLIP, bad = Math.min(off, FLIP - off) > 1.15 || this.dangling, n = Math.floor((p.flip + 1.15) / FLIP), far = p.d - p.from;
     this.stats.jump = Math.max(this.stats.jump, far);
     this.stats.flips += bad ? 0 : n;
-    this.emit('land', { bad });
+    this.emit('land', { bad }); if (!bad) this.jolt(3 + n * 7);
     if (bad) p.trick = null;
     if (bad) { this.hit(20, 'bad landing', 1.5); p.v *= 0.6; }
     else {
       this.addCombo(1 + n * 2);
       this.award(Math.round(far) * 5 + n * 600, n > 1 ? `${n} BACKFLIPS` : n ? 'BACKFLIP' : `${Math.round(far)} M JUMP`, p.x, p.d + 6);
-      p.nitro = Math.min(1, p.nitro + 0.2 + n * 0.2);
+      this.juice(0.2 + n * 0.2);
     }
     if (this.has('spring') && !bad) { this.blast(p.x, p.d, 6 + this.has('spring') * 1.5, 4, 'SHOCKWAVE'); this.emit('shock', { x: p.x, d: p.d }); }
     Object.assign(p, { y: 0, vy: 0, air: 0, flip: 0, tilt: 0 });
@@ -222,7 +222,7 @@ export class Arms extends Drive {
   fling(c, side, chain = 0) {
     const p = this.p, counter = !chain && (c.state === 'windup' || c.state === 'ram'), speed = c.bike ? 15 : 12;
     if (!chain) { this.stats.kicked++; this.anger(0.1); }
-    if (counter) { this.stats.counters++; p.nitro = Math.min(1, p.nitro + 0.3); this.addCombo(2); this.slow = Math.max(this.slow, 0.14); }
+    if (counter) { this.stats.counters++; this.juice(0.3); this.addCombo(2); this.slow = Math.max(this.slow, 0.14); }
     if (counter && this.has('thunder')) {
       const way = [{ x: p.x, d: p.d, y: 1 }]; for (const o of [...this.cops]) if (o !== c && !o.dead && !o.flung && way.length < 2 + this.has('thunder') * 2 && Math.abs(o.d - p.d) < 32) { way.push({ x: o.x, d: o.d, y: 1 }); this.hurt('cop', o, 5, 'STRUCK BY LIGHTNING'); }
       if (way.length > 1) this.emit('zap', { way });
@@ -262,7 +262,7 @@ export class Arms extends Drive {
     c.x += c.vx * w; c.d += c.v * w;
     const on = (o) => Math.abs(o.x - c.x) < o.hw + c.hw + 0.15 && Math.abs(o.d - c.d) < o.hl + c.hl + 0.5;
     const slam = (label, k) => { // it hit something good
-      this.stats.slammed++; this.p.nitro = Math.min(1, this.p.nitro + 0.15); this.addCombo(); this.earn(1);
+      this.stats.slammed++; this.juice(0.15); this.addCombo(); this.earn(1);
       this.emit('slam', { x: c.x, d: c.d });
       c.points *= k; this.killCop(c, label);
     };
@@ -283,6 +283,7 @@ export class Arms extends Drive {
     const p = this.p;
     p.kickT = 0.42 - this.up.feet * 0.04;
     p.kickAge = 0;
+    if (this.kickBack()) return;
     let best = null, low = 9, type = '';
     const look = (kind, o, hw, hl, bias) => {
       const dx = Math.abs(o.x - p.x) - hw - this.wide, dd = Math.abs(o.d - p.d) - hl;
@@ -300,7 +301,7 @@ export class Arms extends Drive {
     else if (type === 'cop') {
       if (best.kind === 'swat' || best.kind === 'rage') { // too heavy to fly
         this.stats.kicked++; best.vx = side * 13; this.retreat(best); this.addCombo(); this.award(200, 'BIG KICK', best.x, best.d); this.earn(1); this.hurt('cop', best, 2, 'KICKED OUT');
-      } else this.fling(best, side);
+      } else if (!this.volley(best)) this.fling(best, side);
     } else if (type === 'traffic') {
       this.wreckTraffic(best, side * 10);
       this.award(120, `KICKED A ${best.kind.toUpperCase()}`, best.x, best.d);
@@ -532,7 +533,7 @@ export class Arms extends Drive {
       if (p.y < 0.3 && on(p, 0)) {
         if (!k.felt) { k.felt = true; this.emit('patch', { kind: k.kind, x: p.x, d: p.d }); }
         if (k.kind === 'ice' || k.kind === 'oil' || k.kind === 'goo' || k.kind === 'weed') p.slick = 0.7;
-        else if (k.kind === 'boost') { if (!k.used) { k.used = true; p.v += 9; p.nitro = Math.min(1, p.nitro + 0.2); this.award(150, 'RAINBOW BOOST', p.x, p.d + 6); } }
+        else if (k.kind === 'boost') { if (!k.used) { k.used = true; p.v += 9; this.juice(0.2); this.award(150, 'RAINBOW BOOST', p.x, p.d + 6); } }
         else p.bog = 0.18;
         if (k.kind === 'lava' && !k.used) { k.used = true; this.hit(8, 'lava', 0.8); }
       }

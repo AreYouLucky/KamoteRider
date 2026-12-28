@@ -33,7 +33,12 @@ export function seaMesh(shore, length, side = -1) {
           p += vec3(way.x * c * tall * .7, s * tall, way.y * c * tall * .7); lean += way * k * tall * c;
         }`)
         .replace('#include <begin_vertex>', `
-        vec3 W = (modelMatrix * vec4(position, 1.)).xyz, move = vec3(0.); vec2 lean = vec2(0.);
+        #ifdef USE_INSTANCING
+        vec3 W = (modelMatrix * instanceMatrix * vec4(position, 1.)).xyz, move = vec3(0.);
+        #else
+        vec3 W = (modelMatrix * vec4(position, 1.)).xyz, move = vec3(0.);
+        #endif
+        vec3 unused = vec3(0.); vec2 lean = vec2(0.);
         float out1 = abs(W.x) - ${shore.toFixed(2)}, big = smoothstep(1., 26., out1) * (.65 + gust * .75);
         roll(vec2(.96, .28), 17., .30, W.xz, move, lean); roll(vec2(.8, -.6), 9.5, .15, W.xz, move, lean);
         roll(vec2(.55, .835), 5.6, .075, W.xz, move, lean); roll(vec2(1., 0.), 31., .26, W.xz, move, lean);

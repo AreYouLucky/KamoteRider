@@ -1,6 +1,6 @@
 // What stands at a bend: red and white kerbs on the inside, a rail with arrow boards on the outside.
 import * as THREE from 'three';
-import { Shape } from './shape.js';
+import { Shape, twin } from './shape.js';
 
 const EDGE = 8.6, KERBS = 260, RAILS = 190, BOARDS = 70;
 const RED = new THREE.Color('#c81e16'), WHITE = new THREE.Color('#e9e6de'), YELLOW = new THREE.Color('#ffffff');
@@ -21,7 +21,7 @@ function arrows(flip) {
 
 export class Corners {
   constructor(scene) {
-    const many = (shape, n, shadow) => { const src = shape.build().children[0], m = new THREE.InstancedMesh(src.geometry, src.material, n); m.castShadow = shadow; m.receiveShadow = true; m.frustumCulled = false; m.count = 0; scene.add(m); return m; };
+    const many = (shape, n, shadow) => { const src = shape.build().children[0], m = new THREE.InstancedMesh(src.geometry, twin(src.material, shadow ? 'many' : 'coloured'), n); m.castShadow = shadow; m.receiveShadow = true; m.frustumCulled = false; m.count = 0; scene.add(m); return m; };
     // Kerb: a flat wedge, 1.5 m long
     const wedge = new THREE.BufferGeometry(), h = 0.075, w = 0.52, l = 0.75;
     wedge.setAttribute('position', new THREE.Float32BufferAttribute([-w, 0.012, l, w, h, l, w, h, -l, -w, 0.012, l, w, h, -l, -w, 0.012, -l], 3)); wedge.computeVertexNormals();

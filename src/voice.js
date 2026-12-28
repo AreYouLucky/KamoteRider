@@ -52,14 +52,34 @@ const LINES = {
   again: ['tita', 1, "Hoy! Don't you hang up on me!"],
   call: ['tita', 1, 'I saw you on Facebook! Nakatayo ka sa motor!', 'You are not Superman! Bumaba ka riyan!', "Sino'ng magbabayad niyan?! Me?! Ako?!", 'Three hours na! Nasaan ang suka ko?!', "Kapag nahuli ka, don't call me! Don't call me!", 'Ang pinsan mo, nurse na sa Canada! Ikaw, ano ka?!', "Motor ng tito mo 'yan! Lagot ka!", 'Nasunog na ang sinaing! Because of you!', 'Pag-uwi mo, humanda ka sa akin.'],
   callabroad: ['tita', 1, 'Bakit nasa abroad ka?! May pasok ka bukas!', 'Pasalubong ko, ha, chocolate. Pero humanda ka pa rin!'],
+  // Errands, hiding, passengers, bosses and bets
+  jobsafe: ['me', 0.9, 'Pandesal delivery! Easy lang!'],
+  jobcake: ['me', 1, 'Wedding cake?! Sa motor?! Sige, laban!'],
+  delivered: ['me', 1, "Delivery! Five stars please, ma'am!"],
+  ruined: ['me', 1, 'Hala... yung cake... naging pancake!'],
+  escaped: ['me', 1, 'Nawala sila! Ninja kamote!'],
+  jacket: ['me', 1, "Bagong jacket, bagong tao! Hindi ako 'yon!"],
+  betwon: ['me', 1, 'Panalo! Doble ang barya!'],
+  betlost: ['me', 1, "Ay, talo... pang-ulam ko pa naman 'yon..."],
+  lost: ['police', 1, "Nasaan na?! Nasaan na siya?! Hanapin n'yo!"],
+  fooled: ['police', 1, "Sir, iba po ang jacket... hindi yata siya 'yon..."],
+  on_friend: ['friend', 1, 'Angkas, pre! Bilisan mo!'],
+  do_friend: ['friend', 0.5, 'Tsinelas attack! Hiyaaa!'],
+  off_friend: ['friend', 1, 'Dito na lang ako! Ayoko na!'],
+  on_mechanic: ['mechanic', 1, 'Sige, takbo lang. Ako bahala sa makina.'],
+  do_mechanic: ['mechanic', 0.7, "Konting pukpok lang 'yan..."],
+  on_titaback: ['titaback', 1, 'Ihatid mo ako sa palengke! Dahan-dahan!'],
+  do_titaback: ['titaback', 0.7, "Hoy! Pamangkin ko 'yan! Layuan n'yo!"],
+  on_lola: ['lola', 1, 'Apo, may baon akong gasolina!'],
+  do_lola: ['lola', 0.7, 'Wooo! Bilisan mo pa, apo!'],
 };
 export const SPOKEN = LINES;
 const ABROAD = new Set(['usa', 'russia', 'china', 'egypt', 'alien', 'heaven', 'hell', 'rainbow', 'ocean']);
 // Not set off by an event of the same name
-const OWN = new Set(['start', 'fast', 'excuse', 'opo', 'bare', 'chopper', 'copdown', 'bust', 'down', 'low', 'gobas', 'again', 'call', 'callabroad', 'gate', 'goback']);
+const OWN = new Set(['start', 'fast', 'excuse', 'opo', 'bare', 'chopper', 'copdown', 'bust', 'down', 'low', 'gobas', 'again', 'call', 'callabroad', 'gate', 'goback', 'ruined', 'jacket', 'lost', 'fooled']);
 const CALLS = new Set(['gobas', 'again', 'call', 'callabroad']);
 const any = (list) => list[Math.floor(Math.random() * list.length)];
-const WHO = { me: 'Kamote', police: 'Pulis', tita: 'Tita' };
+const WHO = { me: 'Kamote', police: 'Pulis', tita: 'Tita', friend: 'Tropa', mechanic: 'Mekaniko', titaback: 'Tita', lola: 'Lola' };
 
 export class Voice {
   constructor(root, sound) {
@@ -110,6 +130,12 @@ export class Voice {
     else if (e.type === 'gate') { if (e.n === 4) this.say('harder'); else if (e.n === 8) this.say('hardest'); else if (this.say(e.fast ? 'gatefast' : e.clean ? 'gateclean' : 'gate')) this.then('slipped'); }
     else if (e.type === 'goback') { if (this.say('goback')) this.then('back'); }
     else if (e.type === 'boxin') this.say('windup');
+    else if (e.type === 'job') { if (e.kind === 'cake') this.say('jobcake'); else if (e.kind === 'pandesal') this.say('jobsafe'); }
+    else if (e.type === 'ruined') { if (e.kind === 'cake') this.say('ruined'); }
+    else if (e.type === 'escape') { if (this.say(e.how === 'jacket' ? 'jacket' : 'escaped')) this.then(e.how === 'jacket' ? 'fooled' : 'lost'); }
+    else if (e.type === 'ride_on') this.say(`on_${e.kind}`);
+    else if (e.type === 'ride_do') this.say(`do_${e.kind}`);
+    else if (e.type === 'ride_off') { if (e.kind === 'friend' && e.scared) this.say('off_friend'); }
     else if (LINES[e.type] && !OWN.has(e.type)) this.say(e.type);
   }
   // A quiet moment, so that a phone call does not get in the way

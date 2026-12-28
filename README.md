@@ -39,6 +39,8 @@ Tricks, checkpoints, how hard it gets (`hard`) and going on after a crash: `src/
 
 Goals, a different stretch after every checkpoint, the powers in the gates and the rival: `src/legs.js` (rules, `LEGS` and `PERKS`) and `src/perks.js` (names, colours, signs). Checked by `test/legs.mjs`.
 
+Choices on the road: `src/errands.js` packages, `src/company.js` hiding from the police and passengers, `src/weak.js` and `src/tricks.js` the weak spot of every boss. Signs and names for them are in `src/perks.js`. Bets with game coins: `src/bets.js`. Each has its own test in `test/`.
+
 Upload to Vercel: use this whole folder (Vercel finds Vite by itself and serves `dist`), or only the `dist` folder. `.vercelignore` keeps the raw models and recordings out.
 
 Weapons: `src/arms.js` holds the rules (`GUNS` for power and ammo, `DROPS` for how often each weapon appears), `src/action.js` draws people, debris and the nuke. On phones the gun fires at police by itself.
@@ -46,6 +48,8 @@ Weapons: `src/arms.js` holds the rules (`GUNS` for power and ammo, `DROPS` for h
 Trouble: `src/trouble.js` holds the roadblocks, gang, riot, SWAT van, twister, angry jeepney and Kamote mode, `src/props.js` their models (see them in `test/props.html`). Bosses: `src/extra.js`.
 
 Sound: `src/audio.js` plays everything, `src/voice.js` holds the spoken lines and tita's phone call. Spoken lines are in `voices/set6`, effects in `voices/set3`; `node voices/cut.mjs <scratch folder>` (with the dev server running) cuts them into `src/clips.js`.
+
+Speed: what costs time on a phone is the number of draw calls, so things are grouped. `src/street.js` draws all road pieces of one kind at once, lamps are part of the mesh they sit on (`Shape.build`), and `twin` / `many` in `shape.js` give each way of drawing its own material (one material shared by single, repeated and boned meshes makes three.js work out its program again at every switch). Culling knows about the bends (`look.js`). Sparks and smoke live in one block of numbers (`Bits` in `view.js`). Models are packed with `tools/numbers.js` and read back in `src/real.js`; `slim` keeps finished shapes at 28 bytes a corner. Speed look: `Wind` in `fx.js` and the blur in `blur.js`, both set near the end of `render` in `view.js`.
 
 Files: `look.js` film colours, haze, light through leaves, `shape.js` modelling kit, `textures.js` painted surfaces, `fx.js` smoke, glow and rain, `sim.js` rules, `view.js` drawing and camera, `models.js` vehicles, `cockpit.js` handlebars, dashboard and mirrors, `city.js` street, highway and sky, `audio.js` sound, `input.js` controls, `main.js` screens and score.
 
@@ -61,5 +65,6 @@ Music: `src/tune.js` fades between chase, hot (many police) and boss; `LOUD` and
 ## Speed and difficulty
 
 - `src/view.js`, `LEVELS`: seven steps from light to everything on. The loading screen measures the device and picks one. During a ride it only goes down, between rides it may go up again.
+- `src/sim.js`, `NITRO` and `CRUISE`: how much nitro there is and how fast the bike rides without it.
 - `src/drive.js`: how long a tank lasts, how often fuel cans come, and how fast a skid in a bend turns into a fall. `test/drive.mjs` checks that both are announced in time and can be avoided.
 - `node test/bot.mjs careless` and `node test/bot.mjs careful` compare a wild rider with a good one.

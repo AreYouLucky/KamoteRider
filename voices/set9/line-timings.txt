@@ -1,0 +1,26 @@
+Start-end seconds of each spoken line. Lines are 1.5 s apart.
+rider-9.mp3
+0.00-2.51 Pandesal delivery! Easy lang!
+4.01-8.06 Wedding cake?! Sa motor?! Sige, laban!
+9.56-12.04 Delivery! Five stars please, ma'am!
+13.54-17.24 Hala... yung cake... naging pancake!
+18.74-22.34 Nawala sila! Ninja kamote!
+23.84-27.30 Bagong jacket, bagong tao! Hindi ako 'yon!
+28.80-31.30 Panalo! Doble ang barya!
+32.80-36.68 Ay, talo... pang-ulam ko pa naman 'yon...
+police-9.mp3
+0.00-3.08 Nasaan na?! Nasaan na siya?! Hanapin n'yo!
+4.58-9.00 Sir, iba po ang jacket... hindi yata siya 'yon...
+friend-9.mp3
+0.00-2.12 Angkas, pre! Bilisan mo!
+3.62-6.12 Tsinelas attack! Hiyaaa!
+7.62-9.91 Dito na lang ako! Ayoko na!
+mechanic-9.mp3
+0.00-3.48 Sige, takbo lang. Ako bahala sa makina.
+4.98-6.66 Konting pukpok lang 'yan...
+tita-9.mp3
+0.00-2.84 Ihatid mo ako sa palengke! Dahan-dahan!
+4.34-7.38 Hoy! Pamangkin ko 'yan! Layuan n'yo!
+lola-9.mp3
+0.00-2.87 Apo, may baon akong gasolina!
+4.37-7.35 Wooo! Bilisan mo pa, apo!

@@ -4,13 +4,16 @@ import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
-import { Garage, makePlayer, setDetail } from './models.js';
+import { Garage, makePlayer, setDetail, parcel, passenger } from './models.js';
+import { noDraw } from './shape.js';
+import { PEOPLE } from './company.js';
+import { GOODS } from './errands.js';
 import { FIT } from './bikes.js';
 import { City, REFLECTION, rush, oneWay } from './city.js';
 import { stage } from './stage.js';
 import { MotionBlur, EdgeBlur } from './blur.js';
 import { Cockpit } from './cockpit.js';
-import { Sprites, Rain } from './fx.js';
+import { Sprites, Wind, Rain } from './fx.js';
 import { Crowd, Wreckage, Blaze } from './action.js';
 import { Tumble, Hulks, HALF } from './wreck.js';
 import { softDot, setAnisotropy } from './textures.js';
@@ -22,18 +25,25 @@ import { twister } from './props.js';
 const MAX_BITS = 700;
 const Q = new THREE.Quaternion(), V = new THREE.Vector3(), S = new THREE.Vector3(), C = new THREE.Color();
 
+const MOTES = Float32Array.from({ length: 46 * 4 }, (_, i) => { const v = Math.sin(Math.floor(i / 4) * 12.9898 * (i % 4 + 1)) * 43758.5; return v - Math.floor(v); });
 // Sparks, fire and smoke
+// All of them live in one block of numbers that is made once: nothing is built or thrown away while riding
+const [X, Y, Z, VX, VY, VZ, SIZE, LIFE, MAX, GAIN, FALL, GROW, COVER, HEAT, DRAG, STREAK, SPIN, TURN, WIDE] = Array.from({ length: 19 }, (_, i) => i);
 class Bits {
   constructor(scene) {
     this.sprites = new Sprites(scene, MAX_BITS, 3);
-    this.list = Array.from({ length: MAX_BITS }, () => ({ life: 0 }));
+    this.f = new Float32Array(MAX_BITS * WIDE); this.from = new Array(MAX_BITS).fill(DARK); this.to = new Array(MAX_BITS).fill(DARK);
+    this.clouds = new Uint16Array(MAX_BITS);
     this.next = 0;
     this.day = 1; // how much light falls on the smoke
     this.rich = 1; // fewer clouds on slow graphics: they cost the most
   }
   // cover 0 = pure light (sparks), more = a cloud. grow = how much it swells. x = { heat, drag, streak }
   add(x, y, z, vx, vy, vz, size, life, from, to, gain = 1, g = 9, grow = 0, cover = 0, extra) {
-    Object.assign(this.list[this.next = (this.next + 1) % MAX_BITS], { x, y, z, vx, vy, vz, size, life, max: life, from, to, gain, g, grow, cover, heat: 0, drag: 1.6, streak: 0, spin: Math.random() * 6, turn: (Math.random() - 0.5) * 0.9 }, extra);
+    const n = (this.next = (this.next + 1) % MAX_BITS), i = n * WIDE, f = this.f;
+    f[i + X] = x; f[i + Y] = y; f[i + Z] = z; f[i + VX] = vx; f[i + VY] = vy; f[i + VZ] = vz; f[i + SIZE] = size; f[i + LIFE] = f[i + MAX] = life; f[i + GAIN] = gain; f[i + FALL] = g; f[i + GROW] = grow; f[i + COVER] = cover;
+    f[i + HEAT] = extra?.heat || 0; f[i + DRAG] = extra?.drag ?? 1.6; f[i + STREAK] = extra?.streak || 0; f[i + SPIN] = Math.random() * 6; f[i + TURN] = (Math.random() - 0.5) * 0.9;
+    this.from[n] = from; this.to[n] = to;
   }
   smoke(x, y, z, vz, size, life, dark = 1) { this.add(x, y, z, (Math.random() - 0.5) * 1.6, 1.4 + Math.random() * 1.6, vz, size, life, dark ? DARK : DUST, dark ? SMOKE : DUST, 1, -0.6, 2.2, dark ? 0.8 : 0.45); }
   // One lick of flame that turns to smoke
@@ -56,35 +66,41 @@ class Bits {
     for (let i = 0; i < n; i++) this.add(x, y, z, (Math.random() - 0.5) * 13, Math.random() * 6, (Math.random() - 0.5) * 9 + vz, 0.24, 0.3 + Math.random() * 0.35, SPARK, EMBER, 7, 14, 0, 0, { streak: 1 });
   }
   update(dt, scale, haze) {
-    const o = this.sprites, clouds = (this.clouds ||= []);
-    o.begin();
-    clouds.length = 0;
-    for (const b of this.list) {
-      if (b.life <= 0) continue;
-      b.life -= dt;
-      if (b.life <= 0) continue;
-      b.vy -= b.g * dt;
-      const drag = b.cover ? Math.exp(-dt * b.drag) : 1;
-      b.vx *= drag; b.vz *= drag; if (b.heat) b.vy *= Math.exp(-dt * b.drag * 0.6);
-      b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt;
-      if (b.y < 0.08) { b.y = 0.08; b.vy *= -0.35; }
-      if (b.cover) clouds.push(b);
+    const o = this.sprites, { f, clouds, pos, col, shape } = { f: this.f, clouds: this.clouds, pos: o.pos, col: o.col, shape: o.shape };
+    let far = 0, n = 0;
+    for (let q = 0; q < MAX_BITS; q++) {
+      const i = q * WIDE;
+      if (f[i + LIFE] <= 0) continue;
+      f[i + LIFE] -= dt;
+      if (f[i + LIFE] <= 0) continue;
+      f[i + VY] -= f[i + FALL] * dt;
+      if (f[i + COVER]) { const k = Math.exp(-dt * f[i + DRAG]); f[i + VX] *= k; f[i + VZ] *= k; }
+      if (f[i + HEAT]) f[i + VY] *= Math.exp(-dt * f[i + DRAG] * 0.6);
+      f[i + X] += f[i + VX] * dt; f[i + Y] += f[i + VY] * dt; f[i + Z] += f[i + VZ] * dt;
+      if (f[i + Y] < 0.08) { f[i + Y] = 0.08; f[i + VY] *= -0.35; }
+      if (f[i + COVER]) { // clouds from far to near
+        let k = far++; const z = f[i + Z];
+        while (k > 0 && f[clouds[k - 1] * WIDE + Z] > z) { clouds[k] = clouds[k - 1]; k--; }
+        clouds[k] = q;
+      }
     }
-    // Clouds from far to near, then everything that only shines
-    clouds.sort((a, b) => a.z - b.z);
-    for (const b of clouds) {
-      const f = b.life / b.max, age = 1 - f, s = b.size * (1 + (1 - f * f) * b.grow) * 1.25;
-      C.lerpColors(b.to, b.from, f);
-      o.put(b.x, Math.max(b.y, s * 0.3), b.z, s, b.heat * Math.max(0, 1 - age * 1.7) ** 0.7, C.g * b.gain * this.day, age * age * 0.95, b.cover * Math.min(1, f * 3) * Math.min(1, age * 14 + 0.25), b.spin + b.turn * age * b.max, 3);
+    for (let k = 0; k < far; k++, n++) {
+      const q = clouds[k], i = q * WIDE, t = f[i + LIFE] / f[i + MAX], age = 1 - t, s = f[i + SIZE] * (1 + (1 - t * t) * f[i + GROW]) * 1.25, a = this.to[q].g, b = this.from[q].g;
+      pos[n * 3] = f[i + X]; pos[n * 3 + 1] = Math.max(f[i + Y], s * 0.3); pos[n * 3 + 2] = f[i + Z];
+      col[n * 4] = f[i + HEAT] * Math.max(0, 1 - age * 1.7) ** 0.7; col[n * 4 + 1] = (a + (b - a) * t) * f[i + GAIN] * this.day; col[n * 4 + 2] = age * age * 0.95; col[n * 4 + 3] = f[i + COVER] * Math.min(1, t * 3) * Math.min(1, age * 14 + 0.25);
+      shape[n * 3] = s; shape[n * 3 + 1] = f[i + SPIN] + f[i + TURN] * age * f[i + MAX]; shape[n * 3 + 2] = 3;
     }
-    for (const b of this.list) {
-      if (b.life <= 0 || b.cover) continue;
-      const f = b.life / b.max, s = b.size * (b.grow ? 1 + (1 - f) * b.grow : 0.4 + f * 0.6);
-      C.lerpColors(b.to, b.from, f).multiplyScalar(b.gain * f);
-      if (b.streak) o.put(b.x, b.y, b.z, s * 1.7, C.r, C.g, C.b, 0, Math.atan2(b.vx, b.vy - b.vz * 0.12), 2);
-      else o.put(b.x, b.y, b.z, s, C.r, C.g, C.b, 0, b.spin, 1);
+    // Then everything that only shines
+    for (let q = 0; q < MAX_BITS; q++) {
+      const i = q * WIDE;
+      if (f[i + LIFE] <= 0 || f[i + COVER]) continue;
+      const t = f[i + LIFE] / f[i + MAX], grow = f[i + GROW], k = f[i + GAIN] * t, a = this.to[q], b = this.from[q], streak = f[i + STREAK];
+      pos[n * 3] = f[i + X]; pos[n * 3 + 1] = f[i + Y]; pos[n * 3 + 2] = f[i + Z];
+      col[n * 4] = (a.r + (b.r - a.r) * t) * k; col[n * 4 + 1] = (a.g + (b.g - a.g) * t) * k; col[n * 4 + 2] = (a.b + (b.b - a.b) * t) * k; col[n * 4 + 3] = 0;
+      shape[n * 3] = f[i + SIZE] * (grow ? 1 + (1 - t) * grow : 0.4 + t * 0.6) * (streak ? 1.7 : 1); shape[n * 3 + 1] = streak ? Math.atan2(f[i + VX], f[i + VY] - f[i + VZ] * 0.12) : f[i + SPIN]; shape[n * 3 + 2] = streak ? 2 : 1;
+      n++;
     }
-    o.end(scale, haze);
+    o.n = n; o.end(scale, haze);
   }
 }
 const HOT = { heat: 1.1, drag: 1.4 };
@@ -107,6 +123,7 @@ const LEVELS = [
   { pixels: 7e5, shadows: true, edges: true }, { pixels: 1.05e6, shadows: true, edges: true }, { pixels: 1.7e6, shadows: true, edges: true }, { pixels: 4e6, shadows: true, edges: false, glow: true },
 ];
 const FAST = 1, PHONE = 2, SMALL = 4, STRONG = 6;
+const COATS = [null, '#1f63d0', '#d8340f', '#2f9a55', '#e0479a', '#17181c', '#f2f2f2'];
 export class View {
   constructor(canvas, touch) {
     this.touch = touch;
@@ -128,6 +145,7 @@ export class View {
     this.bits = new Bits(this.scene);
     this.glows = new Sprites(this.scene, 420, 2);
     this.wetGlows = new Sprites(this.scene, 420, -2); // seen through the road, as reflections
+    this.wind = new Wind(this.scene);
     this.rain = new Rain(this.scene, light ? 500 : 1100);
     this.crowd = new Crowd(this.scene);
     this.hulks = new Hulks(this.scene, (m) => this.garage.give(m), this.bits);
@@ -148,7 +166,7 @@ export class View {
     this.mark = this.flat(new THREE.RingGeometry(0.86, 1, 40), '#ffc42e', 0.9, false); this.mark.visible = false; // under the officer a kick would reach
     this.splash = this.flat(new THREE.PlaneGeometry(1, 1), '#ffffff', 0.5); // police light thrown on the road
     this.spot = this.flat(new THREE.CircleGeometry(4.2, 32), '#bcd4ff', 0.55);
-    this.beam = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 2.2, 1, 24, 1, true), new THREE.MeshBasicMaterial({ color: '#cfe2ff', transparent: true, opacity: 0.04, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false }));
+    this.beam = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 2.2, 1, 24, 1, true), new THREE.MeshBasicMaterial({ color: '#cfe2ff', transparent: true, opacity: 0.04, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, fog: false }));
     this.scene.add(this.beam);
     this.flame = new THREE.Mesh(new THREE.ConeGeometry(0.13, 1.5, 7), new THREE.MeshBasicMaterial({ color: new THREE.Color('#5fc8ff').multiplyScalar(4) }));
     this.flame.rotation.x = Math.PI / 2;
@@ -184,10 +202,14 @@ export class View {
       tell?.(i / all.length); await new Promise((r) => setTimeout(r));
     }
     // Everything that is hidden most of the time, once: reflections in the wet road, the twister, rings, beams. Otherwise the first rain stops the game for a moment
-    const hidden = [], cam = this.camera.layers.mask;
-    this.scene.traverse((o) => { if (!o.visible) { hidden.push(o); o.visible = true; } });
+    // Also what lies outside the picture (nuke, blast rings) and the view over the handlebars: the chip needs up to a second for each new kind of surface
+    const hidden = [], culled = [], cam = this.camera.layers.mask;
+    this.scene.traverse((o) => { if (!o.visible) { hidden.push(o); o.visible = true; } if (o.frustumCulled) { culled.push(o); o.frustumCulled = false; } });
     this.camera.layers.enableAll(); this.renderer.render(this.scene, this.camera); this.camera.layers.mask = cam;
     for (const o of hidden) o.visible = false;
+    for (const o of culled) o.frustumCulled = true;
+    await new Promise((r) => setTimeout(r));
+    this.eyes = true; this.render(sim, 1 / 60, true); this.eyes = false; this.render(sim, 1 / 60, true);
     this.rows = null; if (this.mode === 'auto') this.measure(sim); this.reset();
   }
 
@@ -200,6 +222,9 @@ export class View {
     this.composer?.setSize(w, h);
     this.camera.aspect = w / h;
   }
+
+  // After the graphics chip has lost everything: the painted skies and reflections. The rest comes back by itself.
+  repaint() { this.city.makeSkylights(); this.city.heaven.fresh = true; if (this.renderer.shadowMap.autoUpdate) this.renderer.shadowMap.needsUpdate = true; this.setLevel(Math.max(0, Math.min(this.level, 3) - 1)); this.can = this.level; }
 
   // auto = as good as this device can do smoothly, best = everything on, fast = as light as possible
   setGraphics(mode) {
@@ -241,8 +266,9 @@ export class View {
 
   // While riding: too many late pictures, and it goes down one step. Up again only between two rides, after a long smooth one (reset).
   watchSpeed(dt) {
-    if (this.mode !== 'auto' || dt > 0.09) return;
-    this.count++; if (dt > 1 / 48) this.late++;
+    if (this.mode !== 'auto') return;
+    const n = dt > 0.06 ? 6 : 1; // very slow: help comes after a second, not after ten
+    this.count += n; if (dt > 1 / 48) this.late += n;
     if (this.count < 90) return;
     if (this.late > 27 && this.level) { this.can = this.level - 1; if (this.tried) this.top = this.can; this.smooth = 0; this.setLevel(this.can); } else { this.smooth = this.late < 4 ? (this.smooth || 0) + 1 : 0; this.count = this.late = 0; }
   }
@@ -253,7 +279,7 @@ export class View {
     this.setMount(null);
     this.fit = FIT[look?.bike] || FIT.moto;
     this.player = makePlayer(look);
-    this.player.traverse((o) => { o.frustumCulled = false; });
+    this.player.traverse((o) => { o.frustumCulled = !!(o.shade || o.material === noDraw); });
     if (old) {
       this.player.position.copy(old.position);
       this.scene.remove(old);
@@ -263,9 +289,26 @@ export class View {
     }
     this.scene.add(this.player);
     this.rider = this.player.userData.rider;
+    this.parcels = {}; this.mates = {}; this.coat = -1;
+    for (const k in PEOPLE) { const g = (this.mates[k] = passenger(k, this.fit)); g.visible = false; g.traverse((o) => { o.frustumCulled = o.material === noDraw; }); this.player.add(g); }
+    for (const k in GOODS) { const g = (this.parcels[k] = parcel(k)); g.position.set(0, this.fit.hips[0] - 0.02, this.fit.hips[1] + 0.5); g.visible = false; g.traverse((o) => { o.frustumCulled = o.material === noDraw; }); this.player.add(g); }
     if (this.cockpit) { this.scene.remove(this.cockpit.root); this.cockpit.root.traverse((o) => o.geometry?.dispose()); }
     this.cockpit = new Cockpit(this.scene, look?.paint);
     this.cockpit.root.visible = false;
+  }
+
+  // The package behind the seat. It wobbles with the bike and more when it is damaged
+  load(sim) {
+    const j = sim.job, all = this.parcels, m = sim.mate;
+    for (const k in all) all[k].visible = j?.kind === k;
+    for (const k in this.mates) this.mates[k].visible = m?.kind === k && !sim.ride.stolen;
+    if (m && !sim.ride.stolen) { const g = this.mates[m.kind]; g.position.y = Math.abs(Math.sin(sim.time * 9)) * 0.012; g.rotation.z = -(this.rider?.s.bank.x || 0) * 0.13; }
+    if (this.coat !== sim.jacket) { this.coat = sim.jacket; this.rider.wear(COATS[sim.jacket ? 1 + (sim.jacket - 1) % (COATS.length - 1) : 0]); }
+    if (!j) return;
+    const g = all[j.kind], hurt = 1 - Math.max(0, j.care);
+    g.rotation.set(0, 0, Math.sin(sim.time * 11) * 0.02 + hurt * (0.16 + Math.sin(sim.time * 17) * 0.05) - sim.p.vx * 0.008);
+    g.scale.set(1 + hurt * 0.12, 1 - hurt * 0.25, 1 + hurt * 0.12);
+    g.position.set(0, this.fit.hips[0] + (m ? 0.86 : -0.02), this.fit.hips[1] + (m ? 0.38 : 0.5)); // with somebody on the back seat it rides on their head
   }
 
   // Swap the own bike for a stolen one. The own bike is only hidden. null = back on the own bike
@@ -289,7 +332,7 @@ export class View {
     this.fall = this.rider.fall = this.rider.at = null;
     this.player.add(this.rider.root);
     this.camX = 2;
-    this.toFire = [];
+    this.toFire = []; this.thrown = [];
     this.jolts = new Map();
     this.blaze.age = 9;
     this.flare = 0;
@@ -299,6 +342,11 @@ export class View {
 
   handle(e, sim) {
     const p = sim.p;
+    if (e.type === 'ride_do' && e.kind === 'friend') this.thrown.push({ id: `slip${this.frame}`, x: p.x, d: p.d, to: e, t: 0 });
+    else if (e.type === 'ride_do' && e.kind === 'mechanic') this.bits.sparks(p.x, 0.6, -p.d + 0.6, 14, -p.v);
+    else if (e.type === 'escape' && e.how === 'jacket') for (let i = 0; i < 26; i++) this.bits.add(p.x + (Math.random() - 0.5), 1 + Math.random(), -p.d, (Math.random() - 0.5) * 7, Math.random() * 5, -p.v + (Math.random() - 0.5) * 5, 0.3, 0.5, STAR, SPARK);
+    else if (e.type === 'weak') { this.bits.sparks(e.x, 1.6, -e.d + 2, 30, -p.v * 0.6); this.shake = Math.max(this.shake || 0, 0.5); }
+    else if (e.type === 'ruined') for (let i = 0; i < 24; i++) this.bits.add(p.x, 1.1, -p.d + 0.7, (Math.random() - 0.5) * 6, Math.random() * 6, -p.v * 0.6 + (Math.random() - 0.5) * 5, 0.35, 0.7, STAR, SPARK);
     if (e.type === 'eject') { // what was stolen goes its own way
       const m = this.mount;
       if (m) {
@@ -475,7 +523,7 @@ export class View {
     r.pose({
       hang: playing && !p.y ? THREE.MathUtils.clamp((p.load || 0) * 1.15, -1, 1) : 0, drag: dragging ? p.drag * inner : 0,
       dragAt: dragging && near({ x: p.x + inner * 0.98, y: 0.1, d: p.d + 0.12 }), down: dragging && new THREE.Vector3(0, -1, 0).applyQuaternion(Q.copy(m.quaternion).invert()),
-      eyes: inside,
+      eyes: inside, bank: playing && !p.y ? THREE.MathUtils.clamp((p.tip || 0) * 0.72 + (p.load || 0) * 0.55, -1, 1) : 0,
       lean: this.lean, vx: p.vx, accel: this.accel, wheel: p.wheel, trick: playing ? p.trick : null, trickF: p.trickF, trickSide: p.trickSide, air: p.y > 0.25, flip: Math.abs(p.flip) > 0.2, still: !playing || p.v < 1.5, gun: p.gun, fit: this.mountKind ? FIT[this.mountKind] : this.fit,
       shotAge: playing ? p.shotAge : 9, aim: p.aim && this.aimAt && aimNear(this.aimAt), kickAge: playing ? p.kickAge : 9, kickSide: p.kickSide, kickAt: this.kickAt && near({ ...this.kickAt, y: 0.9 }),
     }, dt);
@@ -549,7 +597,7 @@ export class View {
     if (this.fall) this.falling(sim, dt);
     else {
       // Only the player tips the bike: a little on the straight, right down when leaning into a fast bend
-      const pull = p.load || 0, lean = THREE.MathUtils.clamp(-p.vx * 0.034 * (1 - Math.min(1, Math.abs(pull)) * 0.7) - Math.sign(pull) * Math.min(1, Math.abs(pull) ** 0.8) * 0.66, -0.76, 0.76);
+      const pull = p.load || 0, lean = THREE.MathUtils.clamp(-p.vx * 0.042 * (1 - Math.min(1, Math.abs(pull)) * 0.7) - Math.sign(pull) * Math.min(1, Math.abs(pull) ** 0.8) * 0.66, -0.76, 0.76);
       this.lean += (lean - this.lean) * Math.min(1, dt * 7);
       m.position.set(p.x, p.y, -p.d);
       m.rotation.set(p.wheel * 0.5 + (p.tilt || 0) + p.flip, -p.vx * 0.022 * (1 - Math.min(1, Math.abs(p.load || 0)) * 0.6), this.lean);
@@ -663,6 +711,15 @@ export class View {
       if (step) for (let i = 0; i < 2; i++) { const a = Math.random() * 6.3, r = 1 + Math.random() * 2; this.bits.add(tw.x + Math.cos(a) * r, 0.3, -tw.d + Math.sin(a) * r, -Math.sin(a) * 9, 2 + Math.random() * 5, Math.cos(a) * 9 - tw.v, 1, 0.9, DUST, DUST, 1, 1, 2, 0.5); }
     }
     this.sync(sim.picks, (o) => `perk_${o.kind}`, step, (o, g) => { const far = o.d - p.d; g.position.set(o.x, 0, -o.d); g.visible = far < 260; });
+    this.sync(sim.signs, (o) => `${o.use}_${o.kind}`, step, (o, g) => { const far = o.d - p.d; g.position.set(o.x, 0, -o.d); g.visible = far < 260; });
+    this.sync(sim.traps, (o) => `trap_${o.kind}`, step, (o, g) => { g.position.set(o.x, 0, -o.d); const u = g.userData; u.arrow.visible = !o.used; u.arrow.position.y = (o.kind === 'rockets' ? 3 : 8) + Math.sin(t * 6) * 0.25; u.arrow.rotation.y = t * 3; u.arrow.scale.setScalar(o.kind === 'rockets' ? 1 : 1.7); if (u.boards) { u.boards.position.y = o.broken ? -0.6 : 0; u.boards.visible = !o.broken; } });
+    this.sync(sim.flies, (o) => o.kind, step, (o, g) => { g.position.set(o.x, o.y, -o.d); if (o.kind === 'skyrocket') g.rotation.set(0.7, 0, 0); else g.rotation.set(o.k * 14, o.k * 5, 0); if (step) { this.bits.smoke(o.x, o.y, -o.d + 0.5, -p.v * 0.5, 0.5, 0.6); this.bits.fire(o.x, o.y, -o.d + 0.6, -p.v * 0.4, 0.5); } });
+    this.load(sim);
+    if (this.thrown.length) {
+      for (const s of this.thrown) s.t += dt / 0.28;
+      this.thrown = this.thrown.filter((s) => s.t < 1);
+      this.sync(this.thrown, () => 'slipper', step, (s, g) => { const k = s.t; g.position.set(s.x + (s.to.x - s.x) * k, 1.6 + Math.sin(k * 3.1) * 1.1 - k * 0.7, -(p.d + (s.to.d - s.d) * k)); g.rotation.set(k * 16, k * 9, 0); });
+    }
     const ace = sim.cops.find((c) => c.ace && !c.flung);
     if (ace) this.sync([{ id: -9, kind: 'tag' }], () => 'tag', step, (o, g) => { g.position.set(ace.x, Math.sin(t * 6) * 0.2, -ace.d); g.rotation.y = t * 3; const k = 1 + Math.max(0, ace.d - p.d) / 45; g.scale.setScalar(k); });
     this.sync(sim.gates, () => 'gate', step, (o, g) => g.position.set(0, 0, -o.d));
@@ -745,6 +802,10 @@ export class View {
     this.flare *= Math.exp(-dt * 1.5);
     this.renderer.toneMappingExposure = 0.74 * (1 + this.flare * (this.still ? 0.8 : 5));
     this.drawGlows(sim, t, scale, haze);
+    // Fast even without nitro: some wind and a slight blur at the sides from normal riding speed on, far more of both with nitro
+    const quick = this.still || !playing || this.fall ? 0 : Math.min(1, Math.max(0, p.v - 8) / 20);
+    this.gust = (this.gust || 0) + (quick * (p.boosting ? 0.65 : 0.32) - (this.gust || 0)) * Math.min(1, dt * 4);
+    this.wind.update(this.camera, p.v, this.gust);
     this.rain.update(this.time, this.camera, p.v, this.city.rain, this.city.flakes);
     // Kamote mode: the bike burns
     if (step && !this.fall && p.mad > 0) { for (const s of [-1, 1]) this.bits.fire(p.x + s * 0.3, 0.25 + p.y, z + 0.8, -p.v * 0.75, 0.55); this.bits.add(p.x + (Math.random() - 0.5) * 0.8, 0.4 + p.y + Math.random(), z + 0.6, (Math.random() - 0.5) * 3, Math.random() * 3, -p.v * 0.6, 0.22, 0.6, FIRE, SPARK, 5, 2); }
@@ -763,12 +824,12 @@ export class View {
     if (this.composer) this.composer.render();
     else {
       this.renderer.render(this.scene, this.camera);
-      this.haste = (this.haste || 0) + ((rush.value ? Math.min(1.1, Math.max(0, p.v - 13) / 32) + (p.boosting ? 0.45 : 0) : 0) - (this.haste || 0)) * Math.min(1, dt * 6);
+      this.haste = (this.haste || 0) + ((rush.value ? Math.min(1.1, 0.24 * quick + Math.max(0, p.v - 13) / 32) + (p.boosting ? 0.45 : 0) : 0) - (this.haste || 0)) * Math.min(1, dt * 6);
       if (rush.value && !this.plain) {
         const e = (this.edges ||= new EdgeBlur()), w = e.u.who.value;
         if (this.inside) w.set(0.5, -0.05, 0.95, 0.68);
         else { const low = SPOT.set(p.x, p.y, z).project(this.camera), x = low.x / 2 + 0.5, y0 = low.y / 2 + 0.5, y1 = SPOT.set(p.x, p.y + 1.9, z).project(this.camera).y / 2 + 0.5, h = (y1 - y0) / 2; w.set(x, y0 + h, h * 1.15 / this.camera.aspect, h * 1.3); }
-        e.draw(this.renderer, this.haste, Math.max(0, this.haste - 0.85) * 1.5, this.time);
+        e.draw(this.renderer, this.haste, Math.max(0, this.haste - 0.4) * (p.boosting ? 1.2 : 0.7), this.time);
       }
     }
   }
@@ -782,26 +843,26 @@ export class View {
       g.put(x, y, z, size, c.r * k, c.g * k, c.b * k, 0, 0, 1);
       if (wet > 0.15) w.put(x, -y, z, Math.min(size * 1.7, 7), c.r * k * wet * 2.2, c.g * k * wet * 2.2, c.b * k * wet * 2.2, 0, 0, 2);
     };
-    for (const piece of this.city.live.values()) for (const l of piece.userData.lamps) if (l.face !== -1) shine(l.x, l.y, piece.position.z + l.z, l.size, l.color, 0.55 * night);
+    for (const piece of this.city.live.values()) for (const l of piece.lamps) if (l.face !== -1) shine(l.x, l.y, piece.z + l.z, l.size, l.color, 0.55 * night);
     const lampsOf = (m, kind) => {
+      if (m.position.z > eye + 8) return; // behind the camera
+      m.updateWorldMatrix(false, false);
       for (const l of m.userData.lamps) {
         // Lamps on the far side of a vehicle do not shine at the camera
         if (Math.abs(l.z) > 0.4) { const c = Math.cos(m.rotation.y); if (l.z * c < 0 && Math.abs(c) > 0.5) continue; }
         V.set(l.x, l.y, l.z + Math.sign(l.z) * 0.12);
-        m.updateMatrixWorld();
-        m.localToWorld(V);
+        V.applyMatrix4(m.matrixWorld);
         shine(V.x, V.y, V.z, l.size, l.color, 0.8 * night);
       }
       const b = m.userData.beacons;
-      if (b) b.forEach((o, i) => { if (!o.visible) return; V.copy(o.position); m.localToWorld(V); shine(V.x, V.y + 0.05, V.z + 0.2, (1.6 + this.city.night * 1.8) * o.scale.x, kind === 'rage' ? AMBER : i ? BLUE : RED, 0.55 + this.city.night * 0.5); });
+      if (b) b.forEach((o, i) => { if (!o.visible) return; V.copy(o.position).applyMatrix4(m.matrixWorld); shine(V.x, V.y + 0.05, V.z + 0.2, (1.6 + this.city.night * 1.8) * o.scale.x, kind === 'rage' ? AMBER : i ? BLUE : RED, 0.55 + this.city.night * 0.5); });
     };
     for (const e of this.models.values()) lampsOf(e.m, e.kind);
     // Dust floating in the low sun
     const cam = this.camera.position;
     for (let i = 0; i < 46; i++) {
-      const a = i * 12.9898, f = (k) => { const v = Math.sin(a * k) * 43758.5; return v - Math.floor(v); };
-      const mz = ((f(1) * 34 + cam.z) % 34 + 34) % 34;
-      g.put((f(2) - 0.5) * 22 + Math.sin(t * 0.5 + i) * 0.4, 0.3 + f(3) * 4.5 + Math.sin(t * 0.7 + i * 2) * 0.2, cam.z - 2 - mz, 0.025 + f(4) * 0.03, 0.5, 0.34, 0.18, 0, 0, 1);
+      const k = i * 4, mz = ((MOTES[k] * 34 + cam.z) % 34 + 34) % 34;
+      g.put((MOTES[k + 1] - 0.5) * 22 + Math.sin(t * 0.5 + i) * 0.4, 0.3 + MOTES[k + 2] * 4.5 + Math.sin(t * 0.7 + i * 2) * 0.2, cam.z - 2 - mz, 0.025 + MOTES[k + 3] * 0.03, 0.5, 0.34, 0.18, 0, 0, 1);
     }
     if (this.player.visible && !this.inside) lampsOf(this.player);
     g.end(scale, haze * 0.8); w.end(scale, haze * 0.8);
@@ -866,7 +927,7 @@ export class View {
     // A low glowing wall, because flat circles are hard to see from the saddle
     const wall = mk(new THREE.CylinderGeometry(1, 1, 0.9, 32, 1, true), '#ff2a1f', 0.28);
     wall.rotation.x = 0;
-    wall.material.side = THREE.DoubleSide;
+    wall.material.side = THREE.DoubleSide; wall.material.forceSinglePass = true;
     return { wall, ring: mk(new THREE.RingGeometry(0.86, 1, 40), '#ff1f1f', 1), disc: mk(new THREE.CircleGeometry(1, 32), '#ff1f1f', 0.38) };
   }
 

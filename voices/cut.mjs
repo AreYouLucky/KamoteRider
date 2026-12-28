@@ -1,7 +1,7 @@
 // Cuts the long recordings in this folder into single lines, evens out their loudness and writes src/clips.js.
 // node voices/cut.mjs <scratch folder>   (uses the installed Chrome, no sound is played)
 import { spawn } from 'node:child_process'; import { mkdtempSync, readFileSync, writeFileSync, existsSync } from 'node:fs'; import { join, dirname } from 'node:path'; import { fileURLToPath } from 'node:url';
-const here = dirname(fileURLToPath(import.meta.url)), from = ['set6', 'set7', 'set8'].map((n) => join(here, n)), sounds = join(here, 'set3'); // spoken lines, sound effects
+const here = dirname(fileURLToPath(import.meta.url)), from = ['set6', 'set7', 'set8', 'set9'].map((n) => join(here, n)), sounds = join(here, 'set3'); // spoken lines, sound effects
 // line-timings.txt: a file name, then "start-end text" for each line spoken in it
 const SAID = {}; let file; for (const set of from) for (const l of readFileSync(join(set, 'line-timings.txt'), 'utf8').split(/\r?\n/)) { const m = l.match(/^([\d.]+)-([\d.]+) (.+)$/); if (/\.mp3$/.test(l)) SAID[(file = join(set, l.trim()))] = []; else if (m && file) SAID[file].push([+m[1], +m[2], m[3]]); }
 // Whole files: sound effects are trimmed, loops are joined end to start. Kept under "#name"

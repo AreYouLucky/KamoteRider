@@ -114,7 +114,7 @@ export const gunship = () => {
     s.lamp(0.2, 0.14, 0.08, HEAD, k * 0.3, -0.45, -3.2, 7, 2.6);
   }
   s.as('steel').rod(0.09, 1.5, '#0e0f12', 0, -0.85, -2.9, Math.PI / 2, 0, 0, 12).ball(0.3, dark, 0, -0.78, -2.1);
-  const g = s.build(false), hub = new THREE.Group(), black = new THREE.MeshBasicMaterial({ color: '#0c0d10' }), haze = new THREE.MeshBasicMaterial({ color: '#0c0d10', transparent: true, opacity: 0.24, side: THREE.DoubleSide, depthWrite: false });
+  const g = s.build(false), hub = new THREE.Group(), black = new THREE.MeshBasicMaterial({ color: '#0c0d10' }), haze = new THREE.MeshBasicMaterial({ color: '#0c0d10', transparent: true, opacity: 0.24, side: THREE.DoubleSide, forceSinglePass: true, depthWrite: false });
   for (const k of [-1, 1]) {
     const one = new THREE.Group(); one.position.set(k * 3.3, 1.78, 0.2);
     for (let i = 0; i < 3; i++) { const b = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.04, 0.24), black); b.rotation.y = i * Math.PI / 3; one.add(b); }
@@ -164,7 +164,7 @@ export function twister() {
   const root = new THREE.Group();
   root.veils = [1, 0.72, 0.45].map((k, n) => {
     const pts = []; for (let i = 0; i <= 14; i++) { const f = i / 14; pts.push(new THREE.Vector2((0.7 + f ** 1.7 * 7.5) * k + 0.15, f * 19)); }
-    const m = new THREE.Mesh(new THREE.LatheGeometry(pts, 30), new THREE.MeshBasicMaterial({ map: map.clone(), color: '#c9b494', transparent: true, opacity: 0.85 - n * 0.1, side: THREE.DoubleSide, depthWrite: false }));
+    const m = new THREE.Mesh(new THREE.LatheGeometry(pts, 30), new THREE.MeshBasicMaterial({ map: map.clone(), color: '#c9b494', transparent: true, opacity: 0.85 - n * 0.1, side: THREE.DoubleSide, forceSinglePass: true, depthWrite: false }));
     m.material.map.repeat.set(2, 2); m.renderOrder = 3 + n; m.frustumCulled = false; root.add(m); return m;
   });
   root.visible = false;

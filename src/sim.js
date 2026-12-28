@@ -52,6 +52,11 @@ export function seeded(n) {
   };
 }
 
+// Nitro is rare: a full bottle takes a lot of good riding, a press needs a fifth of it, and it pushes less hard than it did.
+// start = in the bottle at first, gain = of everything that fills it, least = needed for a press, push = m/s on top
+export const NITRO = { start: 0.2, gain: 0.07, least: 0.2, push: 13 };
+const CRUISE = 1.08; // the bike itself, without nitro
+
 export class Sim extends Trouble {
   constructor(seed = 1, startStage = 0, up = {}, ride = 'moto', land = 'jungle', way = 'two') {
     super();
@@ -70,7 +75,7 @@ export class Sim extends Trouble {
     this.comboT = 0;
     this.over = null; // 'wrecked' | 'busted'
     this.stats = { near: 0, takedowns: 0, lights: 0, kamote: 0, topSpeed: 0, bank: 0, apex: 0, wheelie: 0 };
-    this.p = { x: 2, d: 70, v: 26, vx: 0, armor: 100, nitro: 0.4, boosting: false, inv: 0, bust: 0, calm: 0, wheel: 0, wheelT: 0, wheelRest: 0, load: 0, slip: 0, tip: 0, bank: 0, drag: 0, grind: 0, inner: 0, hot: 0 };
+    this.p = { x: 2, d: 70, v: 26, vx: 0, armor: 100, nitro: NITRO.start, boosting: false, inv: 0, bust: 0, calm: 0, wheel: 0, wheelT: 0, wheelRest: 0, load: 0, slip: 0, tip: 0, bank: 0, drag: 0, grind: 0, inner: 0, hot: 0 };
     this.traffic = [];
     this.cops = [];
     this.tanks = [];
@@ -92,7 +97,7 @@ export class Sim extends Trouble {
     this.extras(ride);
     this.trouble();
     this.stunts();
-    this.p.nitro += this.up.nitro * 0.15;
+    this.p.nitro += this.up.nitro * 0.08;
     this.p.grenades += this.up.stash * 2;
     if (this.up.stash > 1) this.p.freezes = 1;
     if (this.up.stash > 2) Object.assign(this.p, { gun: 'smg', ammo: 90 });
@@ -110,7 +115,7 @@ export class Sim extends Trouble {
   emit(type, data = {}) { this.events.push({ type, ...data }); }
 
   award(points, label, x, d) {
-    const total = Math.round(points * this.mult * this.cut * (1 + this.stars * 0.2) * (1 + this.has('score') * 0.25) * (this.p.mad > 0 ? 2 : 1));
+    const total = Math.round(points * this.mult * this.cut * (1 + this.stars * 0.3) * (1 + this.has('score') * 0.25) * (this.p.mad > 0 ? 2 : 1));
     this.score += total;
     this.emit('score', { points: total, label, x, d });
   }
@@ -137,28 +142,31 @@ export class Sim extends Trouble {
     this.stepCops(w);
     this.stepTanks(w);
     this.stepBoss(w);
+    this.stepWeak(w);
     this.stepChopper(w);
     this.stepStrikes(w);
     this.stepArms(dt, w, input);
     this.stepTrouble(dt, w);
     this.stepPickups();
+    this.stepErrands(dt);
     this.stepBust(w);
   }
 
   stepPlayer(dt, input) {
     const p = this.p;
     this.flow = (this.flow || 0) + (Math.min(1, this.combo / 24) - (this.flow || 0)) * dt * 1.1; // a long combo makes the bike faster
-    const up = this.up, cruise = (1 + this.flow * 0.17) * (this.stage ? STAGES[this.stage - 1].speed : 28) * (1 + up.engine * 0.04) * this.ride.speed * p.slow;
+    const up = this.up, cruise = (1 + this.flow * 0.17) * (this.stage ? STAGES[this.stage - 1].speed : 28) * CRUISE * (1 + up.engine * 0.04) * this.ride.speed * p.slow;
     let target = cruise * (input.y > 0 ? 1.18 : 1);
     if (input.y < 0) target = 12;
     if (p.dry) target = 0; // rolling out
-    p.boosting = !!input.nitro && p.nitro > 0.02 && !p.dry;
-    if (p.boosting) { target = cruise + 18; if (!p.mad) p.nitro = Math.max(0, p.nitro - dt * 0.28 / (1 + this.has('nitro') * 0.6) * (1 - up.nitro * 0.17) / this.ride.nitro); }
+    const free = p.mad > 0 || this.leg === 'brakes'; // costs nothing in Kamote mode and without brakes
+    p.boosting = !!input.nitro && (free || p.nitro > (p.boosting ? 0.02 : NITRO.least)) && !p.dry;
+    if (p.boosting) { target = cruise + NITRO.push; if (!free) this.stats.burn = (this.stats.burn || 0) + dt, p.nitro = Math.max(0, p.nitro - dt * 0.32 / (1 + this.has('nitro') * 0.6) * (1 - up.nitro * 0.17) / this.ride.nitro); }
     // Bends: without gas the bike slows down by itself, but only just enough for somebody who also steers
     const hold = this.hold, next = this.road.next(p.d);
-    if (!(input.y > 0) && !p.boosting) target = Math.min(target, Math.sqrt((next.limit * 1.1) ** 2 * hold + 17 * Math.max(0, next.from + next.ease * 0.4 - p.d)));
+    if (!(input.y > 0) && !p.boosting) target = Math.min(target, Math.sqrt((next.limit * 1.14) ** 2 * hold + 17 * Math.max(0, next.from + next.ease * 0.4 - p.d)));
     p.v += clamp(target - p.v, (input.y < 0 ? -26 : p.dry ? -4 : -10) * dt, (p.boosting ? 30 : 11 + up.engine * 3) * this.ride.accel * dt);
-    p.vx += (clamp(input.x, -1, 1) * (8.5 + p.v * 0.09) * (1 + up.tires * 0.08) * this.ride.turn - p.vx) * Math.min(1, dt * (9 + up.tires * 2) * p.grip);
+    p.vx += (clamp(input.x, -1, 1) * (8.5 + p.v * 0.09) * (1 + up.tires * 0.08) * this.ride.turn * (this.mate ? 0.88 : 1) - p.vx) * Math.min(1, dt * (9 + up.tires * 2) * p.grip);
     // Wheelie: hold faster at speed. It pays every second, but the bike turns less.
     // After 4 seconds the front wheel drops and needs a rest, so holding the key forever is no plan.
     p.wheelRest = Math.max(0, p.wheelRest - dt);
@@ -205,7 +213,10 @@ export class Sim extends Trouble {
   }
 
   // How much of the full grip this bike has here
-  get hold() { return (0.5 + 0.5 * this.p.grip) * (1 + this.up.tires * 0.07) * this.ride.turn; }
+  get hold() { return (0.5 + 0.5 * this.p.grip) * (1 + this.up.tires * 0.07) * this.ride.turn * this.heavy; }
+
+  // Everything that fills the bottle comes through here
+  juice(n) { this.p.nitro = Math.min(1, this.p.nitro + n * NITRO.gain); }
 
   // Banking: leaning hard through a bend, slipper on the road, fills the nitro. Close to the inside at its middle pays most.
   stepBank(dt, much) {
@@ -217,7 +228,7 @@ export class Sim extends Trouble {
     p.drag = clamp(p.drag + (on ? dt * 5 : -dt * 4), 0, 1);
     if (on) {
       p.bank += dt; p.bankT = 0.45;
-      p.nitro = Math.min(1, p.nitro + dt * 0.13 * Math.min(1.3, much));
+      this.juice(dt * 0.13 * Math.min(1.3, much));
       this.score += p.v * dt * this.mult;
       this.stats.bank = Math.max(this.stats.bank || 0, p.bank);
     } else if (p.bank && (p.inv > 0 || p.grind || (p.bankT -= dt) <= 0)) {
@@ -225,7 +236,7 @@ export class Sim extends Trouble {
       if (good && p.bank > 0.6) {
         const line = p.inner > 3.4 && p.hot < 0.45;
         this.addCombo(line ? 2 : 1);
-        if (line) { p.nitro = Math.min(1, p.nitro + 0.12); this.stats.apex = (this.stats.apex || 0) + 1; p.armor = Math.min(100, p.armor + 4); }
+        if (line) { this.juice(0.12); this.stats.apex = (this.stats.apex || 0) + 1; p.armor = Math.min(100, p.armor + 4); }
         this.award(Math.round(p.bank * 12) * 10 + (line ? 300 : 0), line ? 'PERFECT BANKING' : 'BANKING', p.x, p.d + 6);
         this.emit('bank', { line });
       }
@@ -241,7 +252,7 @@ export class Sim extends Trouble {
     p.inv = grace;
     p.calm = 0;
     if (this.shield > 0) { this.shield--; this.emit('shield', { left: this.shield }); return false; }
-    this.clean = false; this.spoil(source);
+    this.clean = false; this.stats.hurts = (this.stats.hurts || 0) + 1; this.spoil(source); this.jolt(damage); this.scare();
     if (this.ride.stolen) { // whatever was stolen takes the blow
       this.ride.hp -= damage;
       this.emit('hit', { damage: damage * 0.5, source });
@@ -259,7 +270,7 @@ export class Sim extends Trouble {
   bump(x, d, power) { // a knock without damage: noise, sparks, a shake
     if (this.time < (this.bumped || 0)) return;
     this.bumped = this.time + 0.35;
-    this.emit('bump', { x, d, power });
+    this.emit('bump', { x, d, power }); this.jolt(power * 4);
   }
   // How the rider touches o: null, 'side' or 'front' (nose or tail)
   touch(o) {
@@ -436,7 +447,7 @@ export class Sim extends Trouble {
           this.addCombo();
           const hair = ox > -0.3;
           if (hair) this.stats.hairs = (this.stats.hairs || 0) + 1;
-          p.nitro = Math.min(1, p.nitro + (hair ? 0.2 : 0.1)); // danger is the fuel
+          this.juice((hair ? 0.2 : 0.1)); // danger is the fuel
           // Faster passes pay more: 50 at 60 km/h, 130 at 140, and double against the traffic
           // and up to double again when nothing but paint fits in between
           const points = Math.round(Math.max(50, p.v * 3.6 - 10) * (ox > -0.3 ? 2 : ox > -0.6 ? 1.4 : 1) / 10) * 10;
@@ -464,7 +475,7 @@ export class Sim extends Trouble {
     if (c.ace) { this.stats.aces++; this.award(2500, 'RIVAL DOWN', c.x, c.d); this.giveGun(this.p.d + 90); }
     if (c.civil) this.stats.rivals += c.kind === 'rival'; else this.anger(c.bike ? 0.25 : 0.4);
     this.addCombo(2);
-    this.p.nitro = Math.min(1, this.p.nitro + 0.15);
+    this.juice(0.15);
     this.emit('boom', { x: c.x, d: c.d, size: c.bike ? 0.7 : 1.1, v: c.v, kind: c.ride || c.kind, cop: c.kind, id: c.id });
     this.award(c.points, label, c.x, c.d);
     // The people on the roof go flying
@@ -781,7 +792,7 @@ export class Sim extends Trouble {
           this.emit('arm', { item: k.item });
         } else if (k.kind === 'kamote') {
           this.stats.kamote++;
-          p.nitro = Math.min(1, p.nitro + 0.05);
+          this.juice(0.05);
           this.score += 50 * this.mult;
           this.emit('kamote', { x: k.x, d: k.d });
         } else if (k.kind === 'fuel') this.refuel(0.4, k.x, k.d);

@@ -1,6 +1,6 @@
 // Everything that gets in the way: roadblocks, spike strips, a rival gang, an angry jeepney, riots, road works, lost cargo,
 // chickens, oil and a twister. Also Kamote mode, the reward for riding well. Rules only, no drawing.
-import { Extra } from './extra.js';
+import { Weak } from './weak.js';
 import { inCity, zoneAt } from './lands.js';
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const LANES = [-6, -2, 2, 6];
@@ -18,7 +18,7 @@ export const THINGS = {
 const EVENTS = { works: 1, rage: 1, roadblock: 2, gang: 2, riot: 2, mob: 2, twister: 2, swat: 3 };
 export const MAD = 7; // seconds of Kamote mode
 
-export class Trouble extends Extra {
+export class Trouble extends Weak {
   trouble() {
     this.things = [];
     this.twister = null;
@@ -35,13 +35,12 @@ export class Trouble extends Extra {
   stepMad(dt) {
     const p = this.p;
     if (p.mad > 0) {
-      p.nitro = Math.min(1, p.nitro + dt * 0.5);
       if ((p.mad -= dt) <= 0) { p.mad = 0; p.inv = Math.max(p.inv, 1); this.emit('madover'); }
       return;
     }
     if (this.rage < 1) { this.rage = Math.max(0, this.rage - dt * 0.006); return; } // full: it waits for the right moment
     if (p.hop || this.ride.stolen) return;
-    this.rage = 0; p.mad = MAD; p.nitro = 1; p.armor = Math.min(100, p.armor + 25);
+    this.rage = 0; p.mad = MAD; p.armor = Math.min(100, p.armor + 25);
     this.stats.mad++;
     this.emit('mad');
   }

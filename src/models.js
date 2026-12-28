@@ -1,8 +1,10 @@
-import { PERK, perkSign } from './perks.js';
+import { PERK, JOB, HIDEOUT, MATE, perkSign, roadSign } from './perks.js';
+import { GOODS } from './errands.js';
+import { MARKET } from './company.js';
 // Every vehicle and the rider. Models face -z, which is "up the road". Sizes in metres.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { Shape, Reflection, surface, glow } from './shape.js';
+import { Shape, Reflection, Shade, surface, glow } from './shape.js';
 import { Rider, statue } from './rider.js';
 import { softDot, textPlate } from './textures.js';
 import { carabao, bison, bear, panda, camel, mooncow, angelbull, demonbull, unicorn, crab, bigtruck, mecha, barrel } from './rigs.js';
@@ -94,7 +96,6 @@ export function ground(group, w, l) {
   return group;
 }
 // Full detail near the camera. The simple version stands in far away, casts the shadow and makes the reflection.
-const noDraw = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
 function twoLevels(make) {
   Shape.low = true;
   const low = make().children.filter((o) => o.material === surface);
@@ -103,10 +104,9 @@ function twoLevels(make) {
   if (!low.length) return g;
   const near = g.children.filter((o) => o.isMesh && o.material !== glow && !moving.includes(o));
   for (const o of near) o.castShadow = false;
-  const far = low[0], shade = new THREE.Mesh(far.geometry, noDraw), refl = mirror(far);
+  const far = low[0], shade = new Shade(far.geometry), refl = mirror(far);
   far.castShadow = far.visible = refl.castShadow = false;
   refl.layers.set(1); // only drawn while the road is wet
-  shade.castShadow = true;
   g.add(far, shade, refl);
   near.push(shade);
   Object.assign(g.userData, { near, far: [far], shade });
@@ -339,7 +339,7 @@ function chopper() {
   blade.position.y = 1.78;
   const other = blade.clone();
   other.rotation.y = Math.PI / 2;
-  const disc = new THREE.Mesh(new THREE.CircleGeometry(5.3, 40), new THREE.MeshBasicMaterial({ color: '#0c0d10', transparent: true, opacity: 0.22, side: THREE.DoubleSide, depthWrite: false }));
+  const disc = new THREE.Mesh(new THREE.CircleGeometry(5.3, 40), new THREE.MeshBasicMaterial({ color: '#0c0d10', transparent: true, opacity: 0.22, side: THREE.DoubleSide, forceSinglePass: true, depthWrite: false }));
   disc.rotation.x = -Math.PI / 2;
   disc.position.y = 1.77;
   const hub = new THREE.Group();
@@ -515,14 +515,71 @@ const FACTORY = {
 Object.keys(FACTORY_PAINT).forEach((id, n) => { FACTORY[id] = FACTORY_PAINT[id].map((c, i) => () => biker(id, c, n + i)); FACTORY[`${id}Ride`] = FACTORY_PAINT[id].map((c) => () => parked(id, c)); });
 
 // The powers in the gate: a sign to ride through. And the arrow over the rival to catch
-for (const kind in PERK) FACTORY[`perk_${kind}`] = [() => {
-  const g = new THREE.Group(), t = new THREE.CanvasTexture(perkSign(kind)); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
-  const m = new THREE.Mesh(new THREE.PlaneGeometry(4.1, 3.28), new THREE.MeshBasicMaterial({ map: t, transparent: true, side: THREE.DoubleSide, fog: false })); m.position.y = 3.5; m.renderOrder = 2;
-  const foot = new THREE.Mesh(new THREE.PlaneGeometry(4.6, 1.1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: PERK[kind][2], transparent: true, opacity: 0.75, depthWrite: false })); foot.position.y = 0.06;
+const stand = (draw, color) => [() => {
+  const g = new THREE.Group(), t = new THREE.CanvasTexture(draw()); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(4.1, 3.28), new THREE.MeshBasicMaterial({ map: t, transparent: true, side: THREE.DoubleSide, forceSinglePass: true, fog: false })); m.position.y = 3.5; m.renderOrder = 2;
+  const foot = new THREE.Mesh(new THREE.PlaneGeometry(4.6, 1.1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.75, depthWrite: false })); foot.position.y = 0.06;
   g.add(m, foot); g.userData.lamps = []; return g;
 }];
+export const SIGNS = {};
+for (const kind in PERK) FACTORY[`perk_${kind}`] = stand(() => perkSign(kind), PERK[kind][2]);
+for (const kind in JOB) { const R = GOODS[kind].risky, color = R ? '#ff4a2a' : '#3ddc84'; SIGNS[`job_${kind}`] = stand(() => roadSign(JOB[kind][0], JOB[kind][1], color, R ? 'RISKY' : 'SAFE', GOODS[kind].pay), color); }
+for (const [use, all] of [['hide', HIDEOUT], ['mate', MATE]]) for (const kind in all) { const [name, tag, color, icon] = all[kind]; SIGNS[`${use}_${kind}`] = stand(() => roadSign(name, icon, color, tag), color); }
+{ // the market: a long roof of tarpaulins over the edge of the road, with stalls behind
+  const plain = SIGNS.hide_market[0];
+  SIGNS.hide_market = [() => {
+    const g = plain(), s = new Shape(), L = MARKET, C = ['#d8340f', '#1f63d0', '#ffc42e', '#2f9a55', '#ee6a14'];
+    for (let i = 0; i <= 4; i++) for (const x of [-1.75, 2.6]) s.as('steel').rod(0.05, x < 0 ? 3.5 : 3, '#8a8f98', x, x < 0 ? 1.75 : 1.5, -i * L / 4, 0, 0, 0, 8);
+    for (let i = 0; i < 4; i++) { s.as('cloth').plain(4.7, 0.05, L / 4 + 0.15, C[i % 5], 0.42, 3.3 - (i % 2) * 0.06, -(i + 0.5) * L / 4, 0, 0, -0.115); s.plain(0.05, 0.4, L / 4 + 0.1, C[(i + 2) % 5], -1.88, 3.42, -(i + 0.5) * L / 4); s.lamp(0.14, 0.18, 0.14, '#ffd9a0', 0.2, 2.9, -(i + 0.5) * L / 4, 4, 1.4); }
+    for (let i = 0; i < 6; i++) { const z = -2 - i * (L - 3) / 6; s.as('leather').box(0.9, 0.85, 3, '#7a5230', 2.35, 0.43, z - 0.5); s.as('plastic'); for (let k = 0; k < 14; k++) s.ball(0.12, ['#e0402a', '#f2a81c', '#5fae3a', '#c85ad0'][(i + (k >> 2)) % 4], 2.05 + (k % 3) * 0.24, 0.94 + (k % 2) * 0.05, z - 1.7 + (k % 7) * 0.4); }
+    const m = s.build(false); g.add(m); g.children[0].position.set(0, 5.1, 0.1); g.userData.lamps = m.userData.lamps || []; return g;
+  }];
+}
+Object.assign(FACTORY, SIGNS);
+// Whoever rides along: sits behind the rider and holds on to his waist
+const DRESS = { friend: ['#2f9a55', '#20242e'], mechanic: ['#2a4a8c', '#2a4a8c'], titaback: ['#c8206a', '#3a2440'], lola: ['#8a6ac0', '#d8cfe6'] };
+export function passenger(kind, fit) {
+  const [h, z] = fit.hips, seat = { hips: [h + 0.09, z + 0.36], bar: [0.2, h + 0.3, z + 0.02], peg: [0.24, fit.peg[1] + 0.03, z + 0.12], bend: 0.02 }, hat = new Shape(), y = 1.7, k0 = -0.02;
+  if (kind === 'lola') { hat.as('cloth').add(new THREE.SphereGeometry(0.13, 18, 10, 0, 6.3, 0, 1.75).scale(1, 1.05, 1.08), '#e6e6ea', 0, y + 0.03, k0 + 0.025, 0.25).ball(0.065, '#dcdce2', 0, y + 0.1, k0 + 0.14); }
+  else if (kind === 'titaback') { hat.as('cloth').add(new THREE.SphereGeometry(0.128, 18, 10, 0, 6.3, 0, 1.8).scale(1, 1.05, 1.08), '#3a1c14', 0, y + 0.03, k0 + 0.025, 0.25).as('plastic'); for (let i = 0; i < 9; i++) hat.rod(0.032, 0.09, i % 2 ? '#ff7fc4' : '#ffd23f', -0.09 + (i % 3) * 0.09, y + 0.15 - Math.floor(i / 3) * 0.075, k0 + 0.02 + Math.floor(i / 3) * 0.075, 0, 0, Math.PI / 2, 10); }
+  else { const c = kind === 'friend' ? '#d8340f' : '#ffc42e', back = kind === 'friend' ? 1 : -1; hat.as('cloth').add(new THREE.SphereGeometry(0.128, 18, 10, 0, 6.3, 0, 1.5).scale(1, 1, 1.08), c, 0, y + 0.03, k0 + 0.01).box(0.17, 0.014, 0.12, c, 0, y + 0.045, k0 + back * 0.17); }
+  const g = seated(new Shape(), { head: 0, feet: kind === 'friend' ? 0 : 1 }, mergeGeometries(hat.solid), seat, DRESS[kind]).build(false);
+  return g;
+}
+// What beats a boss: boards over a hole, a mud pit, a crate of fireworks. Each with an arrow over it
+const arrow = (g, color, y) => { const m = new THREE.Mesh(new THREE.ConeGeometry(0.55, 1.1, 4).rotateX(Math.PI), new THREE.MeshBasicMaterial({ color, fog: false })); m.position.y = y; g.add(m); g.userData.arrow = m; g.userData.lamps = []; return g; };
+const flat = (w, l, color) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, l, 1, 4).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color })); m.position.y = 0.03; return m; };
+FACTORY.trap_bridge = [() => {
+  const s = new Shape(), g = new THREE.Group(), top = new Shape();
+  for (let i = 0; i < 11; i++) top.as('leather').plain(4.2, 0.07, 0.56, i % 3 ? '#8a6238' : '#a3774a', (i % 2) * 0.12 - 0.06, 0.1 + (i % 4) * 0.012, 3.1 - i * 0.62, 0, (i % 3 - 1) * 0.03, 0);
+  for (const x of [-2.25, 2.25]) for (let i = 0; i < 8; i++) s.as('paint').plain(0.22, 0.16, 0.86, i % 2 ? '#17181c' : '#ffc42e', x, 0.1, 3 - i * 0.86);
+  const boards = top.build(false); g.add(flat(4.4, 7, '#07080a'), boards, s.build(false)); g.userData.boards = boards; return arrow(g, '#ffc42e', 8);
+}];
+FACTORY.trap_pit = [() => {
+  const s = new Shape(), g = new THREE.Group();
+  s.as('glass'); for (let i = 0; i < 16; i++) { const a = i / 16 * 6.283; s.ball(0.55 + (i % 3) * 0.12, i % 2 ? '#4a321c' : '#5c4024', Math.cos(a) * 2, 0, Math.sin(a) * 3.3, 1, 0.22, 1); }
+  for (let i = 0; i < 9; i++) s.ball(0.16 + (i % 3) * 0.08, '#6a4a2a', Math.sin(i * 2.4) * 1.5, 0.05, Math.cos(i * 1.7) * 2.5, 1, 0.5, 1);
+  g.add(flat(3.6, 6, '#38240f'), s.build(false)); return arrow(g, '#ffc42e', 8);
+}];
+FACTORY.trap_rockets = [() => {
+  const s = new Shape(); s.as('leather').box(1.7, 0.6, 1.1, '#a0713e', 0, 0.3, 0).as('paint').plain(1.72, 0.14, 1.12, '#d8201a', 0, 0.42, 0);
+  for (let i = 0; i < 6; i++) s.rod(0.11, 0.85, i % 2 ? '#d8201a' : '#1f63d0', -0.6 + (i % 3) * 0.6, 0.85, i < 3 ? -0.25 : 0.25, 0, 0, 0, 12).add(new THREE.ConeGeometry(0.15, 0.3, 12), '#ffc42e', -0.6 + (i % 3) * 0.6, 1.42, i < 3 ? -0.25 : 0.25);
+  const g = new THREE.Group(); g.add(s.build(false), flat(2.6, 1.4, '#ffc42e')); return arrow(g, '#ffc42e', 3);
+}];
+FACTORY.slipper = [() => new Shape().as('rubber').box(0.13, 0.03, 0.32, '#1f63d0', 0, 0, 0).box(0.1, 0.05, 0.03, '#ffc42e', 0, 0.03, -0.05).build(false)];
+// What the rider carries, tied on behind the seat
+export function parcel(kind) {
+  const s = new Shape();
+  s.as('paint').box(0.52, 0.05, 0.46, '#2b2d33', 0, 0, 0);
+  if (kind === 'pandesal') { s.as('leather').box(0.42, 0.3, 0.36, '#c89a5e', 0, 0.18, 0); s.as('cloth'); for (let i = 0; i < 6; i++) s.ball(0.085, i % 2 ? '#d99a48' : '#c98435', -0.13 + (i % 3) * 0.13, 0.36, i < 3 ? -0.08 : 0.08, 1, 0.75, 1); }
+  else if (kind === 'pares') { s.as('steel').rod(0.23, 0.32, '#c8ccd4', 0, 0.19, 0, 0, 0, 0, 20).rod(0.24, 0.03, '#eceef2', 0, 0.365, 0, 0, 0, 0, 20).ball(0.04, '#22242a', 0, 0.41, 0); }
+  else if (kind === 'eggs') { s.as('cloth').box(0.44, 0.2, 0.38, '#b98a52', 0, 0.13, 0); s.as('plastic'); for (let i = 0; i < 12; i++) s.ball(0.055, '#f6efe0', -0.15 + (i % 4) * 0.1, 0.27, -0.1 + Math.floor(i / 4) * 0.1, 0.9, 1.25, 0.9); }
+  else if (kind === 'halo') { s.as('paint').box(0.4, 0.14, 0.34, '#1f63d0', 0, 0.1, 0).as('glass').rod(0.13, 0.26, '#d9b3ff', 0, 0.3, 0, 0, 0, 0, 18).as('plastic').ball(0.13, '#f3f6ff', 0, 0.45, 0).ball(0.07, '#7a3fc8', 0.03, 0.56, 0).ball(0.03, '#d8201a', -0.06, 0.56, 0.02); }
+  else { s.as('plastic').rod(0.25, 0.2, '#fdf6f2', 0, 0.13, 0, 0, 0, 0, 24).rod(0.18, 0.18, '#fff', 0, 0.32, 0, 0, 0, 0, 24).rod(0.11, 0.16, '#fdf6f2', 0, 0.49, 0, 0, 0, 0, 24); s.as('paint'); for (const [r, y] of [[0.25, 0.23], [0.18, 0.41]]) for (let i = 0; i < 12; i++) { const a = i / 12 * 6.283; s.ball(0.026, '#ff7fae', Math.cos(a) * r, y, Math.sin(a) * r); } s.rod(0.022, 0.12, '#1b1c22', -0.03, 0.62, 0).ball(0.026, '#c98a5e', -0.03, 0.7, 0).rod(0.035, 0.11, '#fff', 0.035, 0.62, 0).ball(0.026, '#c98a5e', 0.035, 0.7, 0); }
+  return s.build(false);
+}
 FACTORY.tag = [() => { const g = new THREE.Group(), m = new THREE.Mesh(new THREE.ConeGeometry(0.5, 1, 4).rotateX(Math.PI), new THREE.MeshBasicMaterial({ color: '#ffc42e', fog: false })); m.position.y = 3.4; g.add(m); g.userData.lamps = []; return g; }];
-const SIMPLE = new Set([...Object.keys(PERK).map((k) => `perk_${k}`), 'tag', 'cone', 'spikes', 'chicken', 'oil', 'tyre', 'gunship', 'barrel', 'molotov', 'grenade', 'smgDrop', 'bazookaDrop', 'rocketDrop', 'grenadeDrop', 'freezeDrop', 'nukeDrop', 'chopper', 'missile', 'kamote', 'wrench', 'fuel', 'mine', 'shell', 'log', 'ice', 'sand', 'puddle', 'rock', 'ball', 'cracker', 'skyrocket', 'shotgunDrop', 'katyushaDrop', 'fireworksDrop', 'staffDrop', 'gate', 'best', 'raygunDrop', 'haloDrop', 'tridentDrop', 'candyDrop', 'goo', 'lava', 'boost', 'meteor', 'fireball', 'harp', 'gumball', 'haloShot', 'soulfire', 'bangusDrop', 'weed', 'shark', 'fish', 'bangusShot']); // one level of detail is enough
+const SIMPLE = new Set([...Object.keys(PERK).map((k) => `perk_${k}`), ...Object.keys(SIGNS), 'slipper', 'trap_bridge', 'trap_pit', 'trap_rockets', 'tag', 'cone', 'spikes', 'chicken', 'oil', 'tyre', 'gunship', 'barrel', 'molotov', 'grenade', 'smgDrop', 'bazookaDrop', 'rocketDrop', 'grenadeDrop', 'freezeDrop', 'nukeDrop', 'chopper', 'missile', 'kamote', 'wrench', 'fuel', 'mine', 'shell', 'log', 'ice', 'sand', 'puddle', 'rock', 'ball', 'cracker', 'skyrocket', 'shotgunDrop', 'katyushaDrop', 'fireworksDrop', 'staffDrop', 'gate', 'best', 'raygunDrop', 'haloDrop', 'tridentDrop', 'candyDrop', 'goo', 'lava', 'boost', 'meteor', 'fireball', 'harp', 'gumball', 'haloShot', 'soulfire', 'bangusDrop', 'weed', 'shark', 'fish', 'bangusShot']); // one level of detail is enough
 
 // Borrow and return models, so nothing is built twice while riding.
 export class Garage {
@@ -542,7 +599,7 @@ export class Garage {
       if (inner) parts.turret.userData = inner;
       m.userData = { key, lamps: parts.lamps };
       // Find the moving parts again by their place in the tree
-      for (const part of ['beacons', 'rotor', 'turret', 'legs', 'near', 'far', 'wheels']) {
+      for (const part of ['beacons', 'rotor', 'turret', 'legs', 'near', 'far', 'wheels', 'arrow', 'boards']) {
         const p = parts[part];
         if (p) m.userData[part] = Array.isArray(p) ? p.map((o) => m.children[proto.children.indexOf(o)]) : m.children[proto.children.indexOf(p)];
       }

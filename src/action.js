@@ -1,7 +1,7 @@
 // Pictures for the fighting: walking people, flying debris, scorch marks, shock waves, tracers and the nuke cloud.
 // Each group is one or a few draw calls, however many there are.
 import * as THREE from 'three';
-import { Shape, surface } from './shape.js';
+import { Shape, surface, twin } from './shape.js';
 import { Sprites } from './fx.js';
 import { softDot } from './textures.js';
 import { onRoad, unbent } from './look.js';
@@ -16,7 +16,7 @@ const part = (fill) => { const s = new Shape(); fill(s); return s.build(false).c
 export class Crowd {
   constructor(scene, max = 44) {
     this.max = max;
-    const make = (geo, n) => { const m = new THREE.InstancedMesh(geo, surface, n); m.frustumCulled = false; m.count = 0; m.setColorAt(0, COL.set('#fff')); scene.add(m); return m; };
+    const make = (geo, n) => { const m = new THREE.InstancedMesh(geo, twin(surface, 'coloured'), n); m.frustumCulled = false; m.count = 0; m.setColorAt(0, COL.set('#fff')); scene.add(m); return m; };
     const skin = '#9a6847';
     this.body = make(part((s) => s.as('cloth').loft([{ z: -0.13, w: 0.2, a: 0.88, b: 1.42, top: 1.1, e: 3 }, { z: 0.13, w: 0.2, a: 0.88, b: 1.42, top: 1.1, e: 3 }], '#fff').limb([-0.22, 1.37, 0], [-0.25, 1.2, 0], 0.075, 0.07, '#fff').limb([0.22, 1.37, 0], [0.25, 1.2, 0], 0.075, 0.07, '#fff')), max);
     this.head = make(part((s) => s.as('leather').ball(0.125, skin, 0, 1.63, 0, 0.9, 1.12, 1).limb([0, 1.4, 0], [0, 1.55, 0], 0.06, 0.055, skin).ball(0.13, '#17110d', 0, 1.67, 0.018, 0.94, 0.95, 1)), max);
@@ -46,6 +46,8 @@ export class Crowd {
   end() {
     this.body.count = this.head.count = this.n;
     this.arm.count = this.leg.count = this.n * 2;
+    for (const m of [this.body, this.head, this.arm, this.leg]) m.visible = this.n > 0;
+    if (!this.n) return;
     for (const m of [this.body, this.head, this.arm, this.leg]) { m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; }
   }
 }
@@ -59,7 +61,7 @@ export class Blaze {
     const spikes = (x, list, soft) => { x.globalCompositeOperation = 'lighter'; for (const [a, len, wide] of list) { x.save(); x.rotate(a); const g = x.createLinearGradient(0, 0, len, 0); g.addColorStop(0, 'rgba(255,250,225,1)'); g.addColorStop(0.35, 'rgba(255,190,70,.9)'); g.addColorStop(1, 'rgba(255,70,10,0)'); x.fillStyle = g; x.filter = `blur(${soft}px)`; x.beginPath(); x.moveTo(0, -wide * 0.4); x.quadraticCurveTo(len * 0.3, -wide, len, 0); x.quadraticCurveTo(len * 0.3, wide, 0, wide * 0.4); x.fill(); x.restore(); } };
     const tongue = paint(128, 64, (x) => { x.translate(6, 32); spikes(x, [[0, 118, 15], [0.24, 62, 8], [-0.24, 62, 8], [0, 70, 22]], 2); });
     const star = paint(128, 128, (x) => { x.translate(64, 64); spikes(x, [0, 1.1, 2.2, 3.35, 4.3, 5.4].map((a, i) => [a, i % 2 ? 40 : 60, 9]), 1.5); });
-    const mat = (map, k) => new THREE.MeshBasicMaterial({ map, color: new THREE.Color(k, k, k), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false });
+    const mat = (map, k) => new THREE.MeshBasicMaterial({ map, color: new THREE.Color(k, k, k), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, fog: false });
     this.root = new THREE.Group();
     const flat = new THREE.PlaneGeometry(1, 0.5).translate(0.46, 0, 0).rotateY(Math.PI / 2); // along -z
     for (const a of [0, Math.PI / 2]) { const m = new THREE.Mesh(flat, mat(tongue, 2.6)); m.rotation.z = a; this.root.add(m); }
@@ -94,7 +96,7 @@ export class Wreckage {
       [light ? 8 : 14, (q) => q.as('rubber').add(new THREE.TorusGeometry(0.72, 0.3, 7, 16), '#17171a').as('chrome').rod(0.5, 0.3, '#b9bdc4', 0, 0, 0, Math.PI / 2, 0, 0, 14).rod(0.16, 0.36, '#3a3c42', 0, 0, 0, Math.PI / 2)],
       [light ? 40 : 80, (q) => q.as('glass').plain(1, 0.08, 0.6, '#cfe6ee', 0, 0, 0, 0, 0.6)],
     ].map(([max, make], kind) => {
-      const mesh = new THREE.InstancedMesh(part(make), surface, max);
+      const mesh = new THREE.InstancedMesh(part(make), twin(surface, 'coloured'), max);
       mesh.frustumCulled = false; mesh.castShadow = kind < 2;
       for (let i = 0; i < max; i++) { mesh.setMatrixAt(i, HIDE); mesh.setColorAt(i, kind ? COL.set('#fff') : METAL[i % 6]); }
       scene.add(mesh);
@@ -108,17 +110,17 @@ export class Wreckage {
     this.marks.frustumCulled = false;
     this.marks.renderOrder = 1;
     for (let i = 0; i < 16; i++) this.marks.setMatrixAt(i, HIDE);
-    this.mark = 0;
+    this.mark = 0; this.markZ = Infinity;
     scene.add(this.marks);
     // Shock waves, and one big one for the nuke
     this.rings = Array.from({ length: 4 }, () => {
-      const m = new THREE.Mesh(new THREE.RingGeometry(0.72, 1, 48).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#ffd9a0', transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
+      const m = new THREE.Mesh(new THREE.RingGeometry(0.72, 1, 48).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#ffd9a0', transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true }));
       m.visible = false; m.userData = { t: 9 };
       scene.add(m);
       return m;
     });
     this.ring = 0;
-    this.front = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 48, 1, true), new THREE.MeshBasicMaterial({ color: '#ff9a3c', transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false }));
+    this.front = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 48, 1, true), new THREE.MeshBasicMaterial({ color: '#ff9a3c', transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, fog: false }));
     this.front.visible = false;
     scene.add(this.front);
     // Tracers
@@ -134,7 +136,7 @@ export class Wreckage {
     this.cloud = new Sprites(scene, 70, 2);
     this.cloudAge = 99;
   }
-  reset() { for (const k of this.kinds) for (const b of k.bits) b.life = 0; for (let i = 0; i < 16; i++) this.marks.setMatrixAt(i, HIDE); this.marks.instanceMatrix.needsUpdate = true; this.cloudAge = 99; }
+  reset() { for (const k of this.kinds) for (const b of k.bits) b.life = 0; for (let i = 0; i < 16; i++) this.marks.setMatrixAt(i, HIDE); this.marks.instanceMatrix.needsUpdate = true; this.markZ = Infinity; this.cloudAge = 99; }
 
   boom(x, y, z, size, vz) {
     const r = () => Math.random() - 0.5;
@@ -147,7 +149,7 @@ export class Wreckage {
     if (y < 3 && Math.abs(x) < 9) {
       this.marks.setMatrixAt(this.mark = (this.mark + 1) % 16, M.compose(P.set(x, 0.045, z), Q.identity(), S.set(5.6 * size, 1, 5.6 * size)));
       S.set(1, 1, 1);
-      this.marks.instanceMatrix.needsUpdate = true;
+      this.marks.instanceMatrix.needsUpdate = true; this.markZ = Math.min(this.markZ, z);
     }
     const w = this.rings[this.ring = (this.ring + 1) % 4];
     w.position.set(x, Math.max(0.12, y - 0.6), z);
@@ -177,11 +179,12 @@ export class Wreckage {
   }
 
   update(dt, scale, haze, riderZ, wave, smoke) {
-    this.drawBolt(dt);
+    this.drawBolt(dt); this.marks.visible = this.markZ < riderZ + 12; this.lines.visible = this.tracers.some((l) => l.t > 0);
     for (const [kind, k] of this.kinds.entries()) {
+      let some = false; // nothing flies: nothing to draw, and nothing to send to the graphics chip
       k.bits.forEach((b, i) => {
         if (b.life <= 0) { if (!b.gone) { k.mesh.setMatrixAt(i, HIDE); b.gone = true; } return; }
-        b.gone = false;
+        b.gone = false; some = true;
         b.life -= dt;
         b.vy -= 19 * dt;
         b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt; b.a += b.wa * dt; b.b += b.wb * dt;
@@ -198,7 +201,7 @@ export class Wreckage {
         if (b.roll) { const v = Math.hypot(b.vx, b.vz); b.wa = 0; b.spin = (b.spin || 0) - v / b.s * dt; E.set(0, Math.atan2(b.vx, b.vz) + Math.PI / 2, b.spin, 'YXZ'); } else E.set(b.a, b.b, 0, 'YXZ');
         k.mesh.setMatrixAt(i, M.compose(P.set(b.x, b.y, b.z), Q.setFromEuler(E), S.set(s, s, s)));
       });
-      k.mesh.instanceMatrix.needsUpdate = true;
+      k.mesh.visible = some; if (some) k.mesh.instanceMatrix.needsUpdate = true;
     }
     for (const l of this.lights) {
       const u = l.userData, f = (u.t += dt) / 1.5;

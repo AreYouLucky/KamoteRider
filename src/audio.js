@@ -106,8 +106,14 @@ export class Sound {
     end.connect(g); s.start(t + at); s.onended = () => g.disconnect();
     return s;
   }
-  // The rider or a policeman in pain: no text, and never two at once
-  shout(name, vol = 1, at = 0) { const t = this.ctx?.currentTime ?? 0; if (t < (this.quietTill || 0)) return; if (this.saying?.who === 'me') this.hush(); if (this.play(name, vol * 1.25, { at, rate: 0.97 + Math.random() * 0.06 })) this.quietTill = t + at + this.clips.get(name).duration * 0.8; }
+  // Is somebody speaking a line right now (or about to: the recording is still being unpacked)?
+  talking() { const s = this.saying; return !!s && (!s.source || this.ctx.currentTime < s.from + s.dur); }
+  // The rider or a policeman in pain: no text, never two at once, and never over a line that is being spoken. The blow itself is always heard
+  shout(name, vol = 1, at = 0) {
+    const t = this.ctx?.currentTime ?? 0; if (t < (this.quietTill || 0) || this.talking()) return;
+    this.cry = this.play(name, vol * 1.25, { at, rate: 0.97 + Math.random() * 0.06 });
+    if (this.cry) this.quietTill = t + at + this.clips.get(name).duration * 0.8;
+  }
   // A police radio: a narrow band, driven too hard
   radio() {
     const c = this.ctx, hi = c.createBiquadFilter(), hi2 = c.createBiquadFilter(), mid = c.createBiquadFilter(), hot = c.createWaveShaper(), lo = c.createBiquadFilter();
@@ -133,6 +139,7 @@ export class Sound {
     const phone = who === 'tita', far = who === 'police';
     const c = this.ctx; if (!c) return;
     this.hush();
+    try { this.cry?.stop(); } catch { /* over already */ } this.cry = null; // a line begins: the shout before it makes room
     const mine = (this.saying = { name, who }), lines = this.lines;
     if (!lines.has(name)) { this.saying = null; return; }
     lines.get(name).then((buffer) => {
@@ -208,6 +215,15 @@ export class Sound {
       case 'kamote': this.tone(700, 1250, 0.09, 0.13, 'triangle'); break;
       case 'fuel': [330, 440, 660].forEach((f, i) => this.tone(f, f * 1.05, 0.12, 0.15, 'triangle', i * 0.07)); this.noise(900, 2600, 0.35, 0.1); break;
       case 'lowfuel': for (const t of [0, 0.22, 0.44]) this.tone(988, 988, 0.12, 0.13, 'square', t); break;
+      case 'escape': [523, 659, 784, 1047].forEach((f, i) => this.tone(f, f, 0.16, 0.13, 'triangle', i * 0.08)); this.noise(500, 3000, 0.5, 0.2, 'bandpass'); break;
+      case 'weak': this.play('crash', 0.9, { rate: 0.7 }); [392, 523, 784].forEach((f, i) => this.tone(f, f, 0.14, 0.15, 'square', 0.1 + i * 0.07)); break;
+      case 'launch3': for (const t of [0, 0.12, 0.24]) this.tone(500, 2400, 0.5, 0.12, 'sawtooth', t); this.noise(800, 4000, 0.7, 0.3, 'bandpass'); break;
+      case 'seen': [300, 220].forEach((f, i) => this.tone(f, f * 0.9, 0.18, 0.16, 'square', i * 0.16)); break;
+      case 'job': case 'ride_on': [523, 784].forEach((f, i) => this.tone(f, f, 0.12, 0.13, 'triangle', i * 0.09)); break;
+      case 'delivered': [659, 784, 988, 1319].forEach((f, i) => this.tone(f, f, 0.14, 0.14, 'triangle', i * 0.07)); break;
+      case 'ride_off': if (!e.scared) [784, 1047].forEach((f, i) => this.tone(f, f, 0.14, 0.13, 'triangle', i * 0.09)); break;
+      case 'ruined': this.play('thud', 0.7, { rate: 0.7 }); this.tone(320, 90, 0.6, 0.18, 'sawtooth'); break;
+      case 'ride_do': if (e.kind === 'friend') { this.play('thud', 0.6, { rate: 1.6 }); this.noise(3000, 900, 0.12, 0.3, 'bandpass'); } else if (e.kind === 'mechanic') for (const t of [0, 0.12, 0.24]) this.tone(1800, 1500, 0.05, 0.1, 'square', t); else if (e.kind === 'lola') this.noise(900, 2600, 0.35, 0.12); break;
       case 'dry': this.tone(170, 45, 1.1, 0.2, 'sawtooth'); break;
       case 'repair': [440, 554, 659, 880].forEach((f, i) => this.tone(f, f, 0.14, 0.14, 'triangle', i * 0.06)); break;
       case 'redlight': this.tone(2300, 2150, 0.5, 0.16, 'square'); this.tone(2380, 2230, 0.5, 0.12, 'square'); break;

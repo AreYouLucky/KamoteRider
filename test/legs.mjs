@@ -8,6 +8,7 @@ for (let seed = 1; seed <= 12; seed++) {
   for (let i = 0; i < 60 * 240; i++) {
     if (i % 200 === 0) s.p.armor = 100; if (s.over) s.over = null;
     const k = s.kickable, b = i % 9 ? last : (last = bot(s, 1.2)), ace = s.cops.find((c) => c.ace && !c.flung);
+    const ramp = s.leg === 'ramps' && s.ramps.find((r) => r.d > s.p.d); if (ramp) b.x = Math.max(-1, Math.min(1, (ramp.x - s.p.x) * 2)); // somebody who wants the goal
     if (ace && ace.d - s.p.d < 9) b.x = Math.max(-1, Math.min(1, ace.x - s.p.x));
     s.step(1 / 60, { ...b, nitro: !!ace || s.leg === 'brakes', kick: !!k && i % 20 === 0, fire: s.p.gun !== 'none' });
     ok(Number.isFinite(s.p.d + s.p.x + s.score), 'NaN');

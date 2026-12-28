@@ -20,3 +20,36 @@ export function perkSign(kind) { // drawn once per power
   x.fillText(name, W / 2, 222);
   return c;
 }
+
+// The signs after a gate: packages to carry. [name on the sign, in the gauges, icon]
+export const JOB = {
+  pandesal: ['Pandesal', 'M12 5c6 0 10 3 10 7 0 2-1 3-2 3.500V20H4v-4.500C3 15 2 14 2 12c0-4 4-7 10-7zM8 8l-2 4h2l2-4zm5 0l-2 4h2l2-4zm5 0l-2 4h2l1-3z', 'Bread'],
+  pares: ['Hot pares', 'M2 11h20a10 10 0 0 1-6 9v2H8v-2a10 10 0 0 1-6-9zM8 1c2 3-2 4 0 8H6c-2-4 2-5 0-8zm5 0c2 3-2 4 0 8h-2c-2-4 2-5 0-8zm5 0c2 3-2 4 0 8h-2c-2-4 2-5 0-8z', 'Pares'],
+  eggs: ['Balut eggs', 'M8 3c3 0 5 5 5 8.500A5 5 0 0 1 3 11.500C3 8 5 3 8 3zm9 5c2.500 0 4.500 4 4.500 7a4.500 4.500 0 0 1-9 0c0-3 2-7 4.500-7zM2 19h20v3H2z', 'Balut'],
+  halo: ['Halo-halo', 'M12 1a4 4 0 0 1 4 4 4 4 0 0 1 4 5H4a4 4 0 0 1 4-5 4 4 0 0 1 4-4zM4 12h16l-3 9h-3v2h-4v-2H7z', 'Halo'],
+  cake: ['Wedding cake', 'M11 1h2v3h-2zM8 5h8v5H8zM5 11h14v5H5zM2 17h20v6H2z', 'Cake'],
+};
+// Ways to lose the police: [name, word in the bar, colour, icon]
+export const HIDEOUT = {
+  market: ['Hide here', 'MARKET', '#4ad0ff', 'M1 8l3-6h16l3 6v3H1zM3 12h3v10H3zM18 12h3v10h-3zM9 14h6v8H9z'],
+  jacket: ['New jacket', 'UKAY-UKAY', '#4ad0ff', 'M8 2l4 3 4-3 6 4v16h-5V11h-1v11H8V11H7v11H2V6z'],
+  trucks: ['Slip through', 'LOSE THEM', '#4ad0ff', 'M1 5h8v14H1zM15 5h8v14h-8zM12 2l2.500 5H13v15h-2V7H9.500z'],
+};
+// Who wants a ride: [name, what they do, colour, icon]
+export const MATE = {
+  friend: ['Tropa', 'HITS POLICE', '#ff8a1c', 'M9 1c4 0 6 3 6 8 0 3-1 4-1 7 0 4-1 7-5 7s-5-3-5-7c0-3-1-4-1-7 0-5 2-8 6-8zM6 9l3-3 3 3-1 1-2-2-2 2z'],
+  mechanic: ['Mekaniko', 'REPAIRS', '#3ddc84', 'M21 6a6 6 0 0 1-8 6l-8 9-3-3 9-8a6 6 0 0 1 7-8l-3.500 3.500 2 2L20.500 4z'],
+  titaback: ['Tita', 'SCARES POLICE', '#ff5fc0', 'M2 9v6h4l7 5V4L6 9zM16 8c2 2 2 6 0 8l1.500 1.500c3-3 3-8 0-11zM19 5c4 4 4 10 0 14l1.500 1.500c5-5 5-12 0-17z'],
+  lola: ['Lola', 'BRINGS FUEL', '#ffc42e', 'M9 1h6v4h-1v2l4 4v12H6V11l4-4V5H9zM9 13v6h6v-6z'],
+};
+// tag = the word in the coloured bar, big = the number beside the icon, if there is one
+export function roadSign(name, path, color, tag, big) {
+  const c = document.createElement('canvas'), W = (c.width = 320), H = (c.height = 256), x = c.getContext('2d');
+  x.fillStyle = 'rgba(12,13,16,.9)'; x.fillRect(0, 0, W, H); x.fillStyle = color; x.fillRect(0, 0, W, 58); x.strokeStyle = color; x.lineWidth = 12; x.strokeRect(6, 6, W - 12, H - 12);
+  const fit = (t, y, most, col) => { let size = most; do x.font = `italic 900 ${size--}px Archivo, sans-serif`; while (x.measureText(t).width > W - 34); x.fillStyle = col; x.fillText(t, W / 2, y); };
+  x.textAlign = 'center'; fit(tag, 45, 42, '#0c0d10');
+  x.save(); x.translate(big ? 34 : W / 2 - 50, 74); x.scale(4.1, 4.1); x.fillStyle = '#fff'; x.fill(new Path2D(path)); x.restore();
+  if (big) { x.font = 'italic 900 78px Archivo, sans-serif'; x.fillStyle = '#ffc42e'; x.fillText(big, 218, 146); }
+  fit(name, 228, 46, '#fff');
+  return c;
+}

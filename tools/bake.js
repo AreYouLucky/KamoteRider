@@ -5,13 +5,12 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { FBXLoader } from 'three/examples/jsm/loaders/FBXLoader.js';
 import { TGALoader } from 'three/examples/jsm/loaders/TGALoader.js';
 import { RAW } from './bikes.js';
+import { write } from './numbers.js';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), step = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 const canvas = (w, h = w) => { const c = Object.assign(document.createElement('canvas'), { width: w, height: h }); return [c, c.getContext('2d', { willReadFrequently: true })]; };
 const chunks = [], manifest = { bikes: {}, people: {} }; let size = 0;
 const put = (u8) => { const at = [size, u8.byteLength]; chunks.push(new Uint8Array(u8.buffer ? u8.buffer.slice(u8.byteOffset, u8.byteOffset + u8.byteLength) : u8)); size += u8.byteLength; return at; };
-// Numbers as differences to the one before, high and low bytes apart: packs far smaller
-const squeeze = (u16, stride) => { const n = u16.length, out = new Uint8Array(n * 2), last = new Uint16Array(stride); for (let i = 0; i < n; i++) { let d = (u16[i] - last[i % stride]) & 0xffff; last[i % stride] = u16[i]; d = ((d << 1) ^ (d & 0x8000 ? 0xffff : 0)) & 0xffff; const j = Math.floor(i / stride) + (i % stride) * (n / stride); out[j] = d >> 8; out[n + j] = d & 255; } return out; };
 const webp = (c, q) => new Promise((r) => c.toBlob(async (b) => r(put(new Uint8Array(await b.arrayBuffer()))), 'image/webp', q));
 
 // g: { p, n, uv, idx, + si, sw, c, f, m }. Only the corners in use, in the order of use
@@ -21,16 +20,9 @@ function store(g, tris) {
   if (order.length > 65535) throw new Error('too many corners');
   const N = order.length, lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9], out = { n: N };
   for (const v of order) for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k], g.p[v * 3 + k]); hi[k] = Math.max(hi[k], g.p[v * 3 + k]); }
-  const P = new Uint16Array(N * 3); order.forEach((v, i) => { for (let k = 0; k < 3; k++) P[i * 3 + k] = Math.round((g.p[v * 3 + k] - lo[k]) / (hi[k] - lo[k] || 1) * 65535) & 0xfffc; });
-  out.lo = lo.map((x) => +x.toFixed(5)); out.span = hi.map((x, k) => +(x - lo[k]).toFixed(5));
-  out.p = put(squeeze(P, 3)); out.i = put(squeeze(idx, 1)); out.t = tris.length;
-  const bytes = (a, s, f) => { const o = new Uint8Array(N * s); for (let k = 0; k < s; k++) order.forEach((v, i) => { o[k * N + i] = f(a[v * s + k]); }); return put(o); };
-  out.nr = bytes(g.n, 3, (x) => Math.round(clamp(x, -1, 1) * 127) & 255);
-  if (g.uv) { const U = new Uint16Array(N * 2); order.forEach((v, i) => { for (let k = 0; k < 2; k++) U[i * 2 + k] = Math.round(clamp(g.uv[v * 2 + k], 0, 1) * 65535) & 0xfff8; }); out.uv = put(squeeze(U, 2)); }
-  if (g.si) { out.si = bytes(g.si, 4, (x) => x); out.sw = bytes(g.sw, 4, (x) => Math.round(x * 255)); }
-  if (g.c) out.c = bytes(g.c, 3, (x) => Math.round(clamp(x, 0, 1) * 255));
-  if (g.f) out.f = bytes(g.f, 2, (x) => Math.round(clamp(x, 0, 1) * 255));
-  if (g.m) out.m = bytes(g.m, 2, (x) => Math.round(clamp(x, 0, 1) * 255));
+  out.lo = lo.map((x) => +x.toFixed(5)); out.span = hi.map((x, k) => +(x - lo[k]).toFixed(5)); out.t = tris.length;
+  const take = (a, s) => a && Float32Array.from({ length: N * s }, (_, i) => a[order[Math.floor(i / s)] * s + i % s]);
+  Object.assign(out, write({ n: N, p: take(g.p, 3).map((x, i) => (x - lo[i % 3]) / (hi[i % 3] - lo[i % 3] || 1)), nr: take(g.n, 3), uv: take(g.uv, 2), idx, si: take(g.si, 4), sw: take(g.sw, 4), c: take(g.c, 3), f: take(g.f, 2), m: take(g.m, 2) }, put));
   return out;
 }
 // A simple version: corners in the same small box become one

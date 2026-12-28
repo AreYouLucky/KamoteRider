@@ -11,6 +11,7 @@ const FINISH = {
   rubber: [0.88, 0], cloth: [0.92, 0], leather: [0.6, 0], army: [0.8, 0.15], stone: [0.95, 0],
 };
 
+const LIT = 16; // lamps are brighter than 1: their colour is kept divided by this
 export const surface = new THREE.MeshStandardMaterial({ vertexColors: true, envMapIntensity: 1.1 });
 const bends = surface.onBeforeCompile;
 surface.onBeforeCompile = (s) => {
@@ -31,14 +32,16 @@ surface.onBeforeCompile = (s) => {
     .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vFinish.y * (1. - dusty * .8);')
     // Clear lacquer over the paint: a second, sharp glint of the sun
     .replace('#include <opaque_fragment>', `{ vec3 r = reflect(normalize(vRay), normalize(transpose(mat3(viewMatrix)) * normal)); float coat = step(.3, vFinish.y) * step(vFinish.y, .6) * (1. - dusty);
-      outgoingLight += uSun * coat * pow(max(dot(r, sunDir), 0.), 420.) * 1.6; }\n#include <opaque_fragment>`);
+      outgoingLight += uSun * coat * pow(max(dot(r, sunDir), 0.), 420.) * 1.6; }\n#include <opaque_fragment>`)
+    // Lamps and lit signs are part of the same mesh (finish 1, 1): they shine by themselves. After an explosion (dark colour) they are out
+    .replace('#include <tonemapping_fragment>', 'if (min(vFinish.x, vFinish.y) > .98) gl_FragColor.rgb = vColor.rgb * LIT * step(.5, diffuse.r);\n#include <tonemapping_fragment>'.replace('LIT', LIT.toFixed(1)));
 };
 rimmed(surface);
 // The same surface, for reflections in the wet road: whatever would stick out above the road is left away
 const mirrored = surface.clone(), plain = surface.onBeforeCompile;
 mirrored.onBeforeCompile = (s, r) => {
   plain.call(surface, s, r);
-  s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying float vHigh;').replace('#include <project_vertex>', '#include <project_vertex>\nvHigh = (modelMatrix * vec4(transformed, 1.)).y;');
+  s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying float vHigh;').replace('#include <project_vertex>', '#include <project_vertex>\n\n#ifdef USE_INSTANCING\nvHigh = (modelMatrix * instanceMatrix * vec4(transformed, 1.)).y;\n#else\nvHigh = (modelMatrix * vec4(transformed, 1.)).y;\n#endif\n');
   s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vHigh;').replace('#include <clipping_planes_fragment>', 'if (vHigh > .01) discard;\n#include <clipping_planes_fragment>');
 };
 mirrored.customProgramCacheKey = () => 'mirror';
@@ -52,6 +55,22 @@ export class Reflection extends THREE.Mesh {
   updateMatrixWorld() { this.updateMatrix(); this.matrixWorld.multiplyMatrices(this.parent.matrixWorld, this.matrix); const e = this.matrixWorld.elements; for (const i of [1, 5, 9, 13]) e[i] *= -1; }
 }
 export const glow = new THREE.MeshBasicMaterial({ vertexColors: true });
+// Only there to throw a shadow: not drawn at all when the camera looks (see `eye` in look.js), only when the shadows are made
+export const noDraw = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
+export class Shade extends THREE.Mesh {
+  constructor(geo) { super(geo, noDraw); this.castShadow = true; }
+  intersectsFrustum(f) { return !f.eye && super.intersectsFrustum(f); }
+}
+
+// A material that draws single things and also many at once (or soft bodies) makes three.js look for the right program again
+// at every change, dozens of times in every picture. So each way of drawing has a twin of its own; the program behind it is shared.
+const twins = new Map();
+export function twin(m, use) {
+  let l = twins.get(m); if (!l) twins.set(m, (l = {}));
+  if (!l[use]) { const t = (l[use] = m.clone()); t.onBeforeCompile = m.onBeforeCompile; t.customProgramCacheKey = m.customProgramCacheKey; }
+  return l[use];
+}
+export const many = (m) => twin(m, 'many');
 
 const X = new THREE.Vector3(), Y = new THREE.Vector3(0, 1, 0), Z1 = new THREE.Vector3(0, 0, 1);
 
@@ -113,6 +132,25 @@ export function weld(g) {
   list.forEach((a, k) => { const s = a.itemSize, v = new Float32Array(first.length * s); first.forEach((i, q) => { for (let j = 0; j < s; j++) v[q * s + j] = a.array[i * s + j]; }); out.setAttribute(names[k], new THREE.BufferAttribute(v, s)); });
   out.setIndex(new THREE.BufferAttribute(first.length < 65536 ? new Uint16Array(index) : index, 1));
   return out;
+}
+
+// The last step for a finished shape: smaller numbers for the graphics chip, 28 bytes for a corner in place of 44. Directions need
+// only a byte each, colour and finish two. Places stay exact: parts that touch must not gape or flicker.
+export function slim(g) {
+  const { normal, color, finish } = g.attributes, n = g.attributes.position.count;
+  if (normal?.array instanceof Float32Array && !normal.isInterleavedBufferAttribute) {
+    const a = normal.array, o = new Int8Array(n * 4);
+    for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) o[i * 4 + k] = Math.round(Math.max(-1, Math.min(1, a[i * 3 + k])) * 127);
+    g.setAttribute('normal', new THREE.BufferAttribute(o, 4, true));
+  }
+  if (color?.array instanceof Float32Array && color.itemSize === 3) {
+    const c = color.array, f = finish?.array, size = f ? 6 : 4, o = new Uint16Array(n * size);
+    for (let i = 0; i < c.length; i++) if (c[i] > 1) return g; // brighter than white does not fit
+    for (let i = 0; i < n; i++) { for (let k = 0; k < 3; k++) o[i * size + k] = Math.round(c[i * 3 + k] * 65535); if (f) for (let k = 0; k < 2; k++) o[i * size + 3 + k] = Math.round(Math.min(1, f[i * 2 + k]) * 65535); }
+    const both = new THREE.InterleavedBuffer(o, size);
+    g.setAttribute('color', new THREE.InterleavedBufferAttribute(both, 3, 0, true)); if (f) g.setAttribute('finish', new THREE.InterleavedBufferAttribute(both, 2, 3, true));
+  }
+  return g;
 }
 
 export class Shape {
@@ -194,12 +232,14 @@ export class Shape {
   build(shadow = true) {
     const group = new THREE.Group();
     if (this.solid.length) {
-      const m = new THREE.Mesh(weld(mergeGeometries(this.solid)), surface);
+      // What glows goes into the same mesh: one draw call for the whole thing
+      for (const g of this.lit) { const c = g.attributes.color.array; for (let i = 0; i < c.length; i++) c[i] /= LIT; g.attributes.finish.array.fill(1); }
+      const m = new THREE.Mesh(slim(weld(mergeGeometries([...this.solid, ...this.lit]))), surface);
       m.castShadow = shadow;
       m.receiveShadow = true;
       group.add(m);
     }
-    if (this.lit.length) group.add(new THREE.Mesh(mergeGeometries(this.lit), glow));
+    if (this.lit.length && !this.solid.length) group.add(new THREE.Mesh(mergeGeometries(this.lit), glow));
     group.userData.lamps = this.lamps;
     for (const f of this.after || []) f(group); // parts with pictures of their own (bikes.js, models.js)
     return group;

@@ -2,7 +2,7 @@
 // a place to be, arms and legs bend to reach it, and after a crash the same joints fall by themselves.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { surface } from './shape.js';
+import { surface, noDraw, twin, slim } from './shape.js';
 import { nets, pin, cone, melt, clamp } from './skin.js';
 import { REAL, bodyShape, cloth, simpleBody } from './real.js';
 import { FIT } from './bikes.js';
@@ -113,16 +113,16 @@ export function statue(look, gear, fit, shirt, coarse, who = 'rider') {
   rough = was;
   if (coarse) { const g = stiff(simpleBody(who, ...shirt)).toNonIndexed(); return extra ? mergeGeometries([g, extra]) : g; }
   const key = who + Object.values(fit).join();
-  if (!posed.has(key)) posed.set(key, stiff(bodyShape(who, 'body')));
+  if (!posed.has(key)) posed.set(key, slim(stiff(bodyShape(who, 'body'))));
   return { skin: posed.get(key), material: cloth(who, shirt[0], shirt[1], who === 'rider'), hard: extra };
 }
 
-const noDraw = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
 class Skin extends THREE.SkinnedMesh {
   // The bones already stand in the world, so the mesh itself stays at the origin; the reflection is the same body upside down
   constructor(geo, mat, side = 1) { super(geo, mat); this.side = side; this.frustumCulled = false; }
   updateMatrixWorld() { this.matrixWorld.makeScale(1, this.side, 1); this.bindMatrixInverse.identity(); }
 }
+class SkinShade extends Skin { constructor(geo) { super(geo, noDraw); this.castShadow = this.frustumCulled = this.shade = true; } intersectsFrustum(f) { return !f.eye; } } // only its shadow is drawn
 
 // ---------- Movement ----------
 // A value on a spring: quick to follow, a little overshoot
@@ -134,11 +134,13 @@ const ease = (t) => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
 const LINKS = 'hipR hipL shR shL neck head elR elL haR haL knR knL anR anL'.split(' ');
 const THICK = { hipR: 0.1, hipL: 0.1, shR: 0.07, shL: 0.07, neck: 0.09, head: 0.1, elR: 0.05, elL: 0.05, haR: 0.04, haL: 0.04, knR: 0.06, knL: 0.06, anR: 0.09, anL: 0.09 };
 
-const springs = () => ({ draw: new Spring(0, 700, 48), drawL: new Spring(0, 700, 48), kickBack: new Spring(0, 520, 26), shove: new Spring(0, 150, 15), brace: new Spring(0, 120, 20), pitch: new Spring(0, 90, 13), side: new Spring(0, 70, 12), rise: new Spring(0, 110, 13), turn: new Spring(0, 120, 17), look: new Spring(0, 90, 15), nod: new Spring(0, 120, 16), foot: new Spring(1, 60, 14), hands: new Spring(0, 60, 11), throwing: new Spring(0, 200, 24) });
+const springs = () => ({ draw: new Spring(0, 700, 48), drawL: new Spring(0, 700, 48), kickBack: new Spring(0, 520, 26), shove: new Spring(0, 150, 15), brace: new Spring(0, 120, 20), pitch: new Spring(0, 90, 13), side: new Spring(0, 70, 12), bank: new Spring(0, 95, 13), rise: new Spring(0, 110, 13), turn: new Spring(0, 120, 17), look: new Spring(0, 90, 15), nod: new Spring(0, 120, 16), foot: new Spring(1, 60, 14), hands: new Spring(0, 60, 11), throwing: new Spring(0, 200, 24) });
 
 const HEAVY = new Set(['bazooka', 'rocket', 'katyusha', 'fireworks', 'halo', 'candy', 'bangus']); // carried on the shoulder
 
 export class Rider {
+  // Another colour on the back, null = his own
+  wear(color) { this.body.children[0].material.userData.paint.top.value.set(color || JERSEY); }
   constructor(look, gear, guns) {
     rough = 2; const simpleHard = hard(look, gear); rough = 1;
     const simple = mergeGeometries([strip(simpleBody('rider', JERSEY, SHORTS).toNonIndexed()), simpleHard]);
@@ -149,12 +151,11 @@ export class Rider {
     const I = new THREE.Matrix4(), make = (g, m, side) => { const s = new Skin(g, m, side); s.bind(this.skeleton, I); return s; };
     // Close up: skin and cloth with their own pictures, hair, and what is worn on head and feet
     this.body = new THREE.Group();
-    this.body.add(make(bodyShape('rider', 'body'), cloth('rider', JERSEY, SHORTS)), make(hard(look, gear), surface));
+    this.body.add(make(bodyShape('rider', 'body'), cloth('rider', JERSEY, SHORTS)), make(hard(look, gear), twin(surface, 'soft')));
     if (!look.head) this.body.add(make(bodyShape('rider', 'hair'), cloth('rider', '#fff', '#fff', false, true)));
     for (const o of this.body.children) o.receiveShadow = true;
-    this.shade = make(simple, noDraw);
-    this.shade.castShadow = true;
-    this.mirror = make(simple, surface.mirror, -1);
+    this.shade = new SkinShade(simple); this.shade.bind(this.skeleton, I);
+    this.mirror = make(simple, twin(surface.mirror, 'soft'), -1);
     this.mirror.layers.set(1);
     this.root.add(this.body, this.shade, this.mirror);
     this.guns = guns;
@@ -204,7 +205,9 @@ export class Rider {
     const hum = Math.sin(t * 27) * 0.0016 * (o.still ? 0 : 1), breath = Math.sin(t * 1.9) * 0.006;
     const air = o.air ? 1 : 0, tuck = o.flip ? 1 : 0, foot = s.foot.to(o.still ? 0 : 1, dt), hands = s.hands.to(o.hands ? 1 : 0, dt);
     const rise = s.rise.to(air * 0.15 - tuck * 0.1, dt), pitch = s.pitch.to(clamp(-(o.accel || 0) * 0.012, -0.2, 0.22) - (o.wheel || 0) * 0.28 + air * 0.24 + tuck * 0.22 - hands * 0.22, dt);
-    const sway = s.side.to(clamp((o.vx || 0) * 0.011, -0.12, 0.12) + (o.hang || 0) * 0.17, dt), hung = Math.abs(o.hang || 0); // hanging off the inside of the bike in a bend
+    // Banking: the body goes first and the bike follows. Hips off the seat, shoulders and elbow down, knee out, eyes into the turn.
+    const calmer = 1 - Math.min(1, up + brace * 0.55 + tuck + (o.trick ? 1 : 0)), w = s.bank.to(clamp(o.bank || 0, -1, 1) * calmer * (o.eyes ? 0.35 : 1), dt), inn = Math.sign(w), low = Math.min(1, Math.abs(w));
+    const sway = s.side.to(clamp((o.vx || 0) * 0.008, -0.08, 0.08) + (o.hang || 0) * 0.1, dt) + w * 0.1, hung = Math.max(Math.abs(o.hang || 0), low * 0.8);
     // Where to turn: at the target, or a little into the bend
     const aim = v().copy(o.aim || T1.set(0, 1.2, -20)).sub(T2.set(0, 1.3, 0.1)), yaw = Math.atan2(aim.x, -aim.z), back = Math.abs(yaw) > 1.9;
     // Each side has its own hand, so the gun never crosses the body. It does not change hands in a hurry.
@@ -214,14 +217,14 @@ export class Rider {
     this.wasReady = ready;
     const hand = this.gunHand, drawn = { R: clamp(s.draw.to(ready && hand > 0 ? 1 : 0, dt), 0, 1.05), L: clamp(s.drawL.to(ready && hand < 0 ? 1 : 0, dt), 0, 1.05) }, draw = hand > 0 ? drawn.R : drawn.L;
     const twist = s.turn.to(ready && !toss ? (back ? hand * 1.2 : clamp(yaw * 0.72 + hand * -0.5 * Math.max(0, Math.cos(yaw)), -1.2, 1.2)) : toss ? (this.throwAge < 0.13 ? 0.7 : -0.45) : up * side * -0.25, dt);
-    const gaze = s.look.to(aiming ? (back ? hand * 1.35 : clamp(yaw, -1.35, 1.35)) : up > 0.2 ? side * 1.05 : hands > 0.4 ? Math.sin(t * 1.3) * 0.5 : o.still ? Math.sin(t * 0.55) * 0.5 + Math.sin(t * 1.27) * 0.25 : clamp((o.vx || 0) * 0.04, -0.5, 0.5), dt);
+    const gaze = s.look.to(aiming ? (back ? hand * 1.35 : clamp(yaw, -1.35, 1.35)) : up > 0.2 ? side * 1.05 : hands > 0.4 ? Math.sin(t * 1.3) * 0.5 : o.still ? Math.sin(t * 0.55) * 0.5 + Math.sin(t * 1.27) * 0.25 : clamp((o.vx || 0) * 0.03 + w * 0.42, -0.65, 0.65), dt);
 
     const fit = o.fit || FIT.moto, F = (this.fit ||= [...fit.hips, ...fit.bar, ...fit.peg, fit.bend]), f8 = Math.min(1, dt * 14); // the seat of the bike under the rider
     [...fit.hips, ...fit.bar, ...fit.peg, fit.bend].forEach((q, i) => { F[i] += (q - F[i]) * f8; });
     const bend = F[8] * (1 - hands);
     const hips = v(sway + up * side * -0.075 - brace * hand * 0.05, F[0] - hung * 0.05 + rise + hum * 2 + up * 0.035 - brace * 0.01, F[1] - air * 0.03);
-    const hq = new THREE.Quaternion().setFromEuler(e.set(-0.1 + bend * 0.45 - pitch * 0.35, -twist * 0.2 - up * side * 0.18, -sway * 0.6 + up * side * 0.3, 'YXZ'));
-    const cq = new THREE.Quaternion().setFromEuler(e.set(-0.33 + bend - pitch + breath + up * 0.12 - brace * 0.3 + shove * 0.7, -twist - hand * shove * 0.55, -(o.lean || 0) * 0.28 - sway * 0.9 + up * side * 0.34 + brace * hand * 0.17, 'YXZ'));
+    const hq = new THREE.Quaternion().setFromEuler(e.set(-0.1 + bend * 0.45 - pitch * 0.35, -twist * 0.2 - up * side * 0.18 - w * 0.1, -sway * 0.6 - w * 0.06 + up * side * 0.3, 'YXZ'));
+    const cq = new THREE.Quaternion().setFromEuler(e.set(-0.33 + bend - pitch + breath + up * 0.12 - brace * 0.3 + shove * 0.7 - low * 0.12, -twist - hand * shove * 0.55 - w * 0.16, -(o.lean || 0) * 0.28 * (1 - low) - sway * 0.9 - w * 0.2 + up * side * 0.34 + brace * hand * 0.17, 'YXZ'));
     const wq = hq.clone().slerp(cq, 0.45);
     // Tricks: the whole body leaves the seat, only what the trick needs keeps hold of the bike
     const tk = o.trick ? ease(o.trickF) : 0, T = o.trick, ts = o.trickSide || 1, bar0 = v(0, F[3], F[4]);
@@ -245,6 +248,7 @@ export class Rider {
       const from = SHOULDER.clone(); from.x *= k; from.applyQuaternion(cq).add(waist);
       const bar = v(k * F[2], F[3], F[4]), palm = v(0, -1, 0.25).normalize(), u = dir(-k * 0.12, 0.05 - 0.2, -1);
       let grip = bar, pole = v(k * 0.75, -0.72, 0.3 + air * 0.4);
+      if (low > 0.02) pole.lerp(k === inn ? v(k * 1.1, -0.95, 0.25) : v(k * 0.95, -0.12, 0.2), low); // the inside elbow drops, the outside one comes up
       if (drawn[n] > 0.01 || (k > 0 && toss)) {
         const f = ease(drawn[n]), heavy = HEAVY.has(o.gun);
         if (toss && k > 0) { // overarm throw
@@ -285,7 +289,7 @@ export class Rider {
     // Legs
     for (const [n, k] of [['R', 1], ['L', -1]]) {
       const from = HIP.clone(); from.x *= k; from.applyQuaternion(hq).add(hips);
-      const goal = v(k * F[5], F[6], F[7]), toes = dir(k * 0.16, -0.05 - air * 0.25, -1), sole = v(0, -1, 0), pole = v(k * 0.34, 0.25, -1);
+      const goal = v(k * F[5], F[6], F[7]), toes = dir(k * 0.16, -0.05 - air * 0.25, -1), sole = v(0, -1, 0), pole = v(k * (0.34 + (k === inn ? low * 0.75 : -low * 0.2)), 0.25, -1);
       if (k < 0 && foot < 0.99) { const f = ease(1 - foot); goal.lerp(v(-0.3, 0.108, -0.04), f); goal.y += Math.sin(f * Math.PI) * 0.06; toes.set(-0.25, 0, -1).normalize(); pole.lerp(v(-0.2, 0, -1), f); } // the left foot holds the bike at the light
       if (o.drag && o.dragAt && k === Math.sign(o.drag)) { // the inside foot is off the peg, slipper on the road
         const f = ease(Math.abs(o.drag)); goal.lerp(o.dragAt, f); goal.y += Math.sin(f * Math.PI) * 0.05;

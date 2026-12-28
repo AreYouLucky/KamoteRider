@@ -12,23 +12,41 @@ const headLength = new DataView(raw.buffer).getUint32(0, true), start = 4 + head
 export const REAL = JSON.parse(new TextDecoder().decode(raw.subarray(4, start)));
 const cut = ([at, n]) => raw.subarray(start + at, start + at + n);
 
-// The opposite of `squeeze` in tools/bake.js
-function numbers(place, stride) {
-  const b = cut(place), n = b.length / 2, out = new Uint16Array(n), last = new Uint16Array(stride), rows = n / stride;
-  for (let i = 0; i < n; i++) { const k = i % stride, j = (i - k) / stride + k * rows, d = (b[j] << 8) | b[n + j]; out[i] = last[k] += (d >>> 1) ^ (d & 1 ? 0xffff : 0); }
+// The opposite of tools/numbers.js
+const unfold = (d) => (d >>> 1) ^ -(d & 1);
+const high = (b, n, j) => (b[j] << 8) | b[n + j];
+function numbers(place, st, all) { const b = cut(place), n = b.length / 2, rows = n / st, out = new Uint16Array(n), last = new Uint16Array(st); for (let i = 0; i < n; i++) { const k = i % st; out[i] = last[k] = (last[k] + unfold(high(b, n, (i - k) / st + k * rows))) & all; } return out; }
+function triangles(place) { const b = cut(place), n = b.length / 2, out = new Uint16Array(n); for (let i = 0, next = 0; i < n; i++) { out[i] = next - high(b, n, i); if (out[i] === next) next++; } return out; }
+function guessed(place, st, idx, all) {
+  const b = cut(place), wide = all > 255, n = wide ? b.length / 2 : b.length, rows = n / st, out = new Uint16Array(n);
+  for (let i = 0, next = 0; i < idx.length; i++) {
+    if (idx[i] !== next) continue;
+    const v = next++, t = i - i % 3; let p = -1, q = -1;
+    for (let k = t; k < t + 3; k++) if (idx[k] < v) { if (p < 0) p = idx[k]; else q = idx[k]; }
+    if (p < 0) p = v - 1;
+    for (let s = 0; s < st; s++) { const j = v + s * rows, guess = p < 0 ? 0 : q < 0 ? out[p * st + s] : (out[p * st + s] + out[q * st + s]) >> 1; out[v * st + s] = (guess + unfold(wide ? high(b, n, j) : b[j])) & all; }
+  }
   return out;
 }
 const columns = (place, size, make = (x) => x, Kind = Float32Array) => { const b = cut(place), n = b.length / size, out = new Kind(b.length); for (let k = 0; k < size; k++) for (let i = 0; i < n; i++) out[i * size + k] = make(b[k * n + i]); return out; };
 const made = new Map();
 function shape(o) {
   if (made.has(o)) return made.get(o);
-  const g = new THREE.BufferGeometry(), q = numbers(o.p, 3), p = new Float32Array(q.length), add = (name, a, size, norm) => g.setAttribute(name, new THREE.BufferAttribute(a, size, norm));
-  for (let i = 0; i < p.length; i++) p[i] = o.lo[i % 3] + q[i] / 65535 * o.span[i % 3];
-  add('position', p, 3); add('normal', columns(o.nr, 3, (x) => ((x << 24) >> 24) / 127), 3);
-  if (o.uv) add('uv', numbers(o.uv, 2), 2, true);
-  if (o.si) { add('skinIndex', columns(o.si, 4, undefined, Uint16Array), 4); add('skinWeight', columns(o.sw, 4, (x) => x / 255), 4); }
-  if (o.c) { add('color', columns(o.c, 3, (x) => (x / 255) ** 2), 3); add('finish', columns(o.f, 2, (x) => x / 255), 2); g.userData.mask = columns(o.m, 2, (x) => x / 255); }
-  g.setIndex(new THREE.BufferAttribute(numbers(o.i, 1), 1));
+  // Seen close up (with pictures) the numbers stay small on the graphics chip too. The simple version is still joined with other parts
+  const g = new THREE.BufferGeometry(), near = !!o.uv, q = numbers(o.p, 3, 8191), idx = triangles(o.i), n = q.length / 3, p = new Float32Array(q.length), add = (name, a, size, norm) => g.setAttribute(name, new THREE.BufferAttribute(a, size, norm));
+  for (let i = 0; i < p.length; i++) p[i] = o.lo[i % 3] + q[i] / 8191 * o.span[i % 3];
+  const d = guessed(o.nr, 2, idx, 255), size = near ? 4 : 3, nr = near ? new Int8Array(n * 4) : new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) {
+    let x = d[i * 2] / 127.5 - 1, y = d[i * 2 + 1] / 127.5 - 1; const z = 1 - Math.abs(x) - Math.abs(y), t = Math.max(-z, 0), k = i * size;
+    x += x < 0 ? t : -t; y += y < 0 ? t : -t; const l = (near ? 127 : 1) / Math.hypot(x, y, z);
+    if (near) { nr[k] = Math.round(x * l); nr[k + 1] = Math.round(y * l); nr[k + 2] = Math.round(z * l); } else { nr[k] = x * l; nr[k + 1] = y * l; nr[k + 2] = z * l; }
+  }
+  add('position', p, 3); add('normal', nr, size, near);
+  if (near) add('uv', guessed(o.uv, 2, idx, 8191).map((x) => Math.round(x * 65535 / 8191)), 2, true);
+  if (o.si && near) { add('skinIndex', columns(o.si, 4, undefined, Uint8Array), 4); add('skinWeight', columns(o.sw, 4, undefined, Uint8Array), 4, true); }
+  else if (o.si) { add('skinIndex', columns(o.si, 4, undefined, Uint16Array), 4); add('skinWeight', columns(o.sw, 4, (x) => x / 255), 4); }
+  if (!near) { add('color', columns(o.c, 3, (x) => (x / 255) ** 2), 3); add('finish', columns(o.f, 2, (x) => x / 255), 2); g.userData.mask = columns(o.m, 2, (x) => x / 255); }
+  g.setIndex(new THREE.BufferAttribute(idx, 1));
   made.set(o, g);
   return g;
 }
@@ -66,10 +84,14 @@ export function bikeMaterial(id, paint) {
 const dressed = new Map();
 export function cloth(who, top = '#fff', bottom = '#fff', bare = false, hair = false) {
   const key = [who, top, bottom, bare, hair].join();
-  if (!dressed.has(key)) dressed.set(key, charred(material(REAL.people[who], `real person ${bare} ${hair}`, { top: { value: new THREE.Color(top) }, bottom: { value: new THREE.Color(bottom) } }, `{
+  if (!dressed.has(key)) {
+    const paint = { top: { value: new THREE.Color(top) }, bottom: { value: new THREE.Color(bottom) } };
+    dressed.set(key, charred(material(REAL.people[who], `real person ${bare} ${hair}`, paint, `{
     vec4 k = texture2D(roughnessMap, vMapUv);
     ${bare ? 'if (vMapUv.x > .165 && vMapUv.x < .335 && vMapUv.y < .41 && k.r < .9 && k.b < .4) { diffuseColor.rgb = vec3(pow(k.r < .2 ? k.g : .72, 2.2)); k.r = 1.; }' : ''}
     diffuseColor.rgb *= mix(mix(vec3(1.), top, smoothstep(.2, .8, k.r)), bottom, smoothstep(.2, .8, k.b)); }`, hair ? { alphaTest: 0.45, side: THREE.DoubleSide } : {})));
+    dressed.get(key).userData.paint = paint; // so that a jacket can change on the road
+  }
   return dressed.get(key);
 }
 

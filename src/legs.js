@@ -1,6 +1,7 @@
 // Every stretch between two gates is different and has a goal. At each gate the rider picks one of three powers by riding through it.
 // Rules only, no drawing.
 import { Stunts } from './stunts.js';
+import { TRICK } from './tricks.js';
 
 export const PERKS = ['fire', 'legs', 'thunder', 'nitro', 'combo', 'score', 'shield', 'fix', 'ammo', 'magnet', 'spring'];
 export const PERK_TOP = 3; // the same power counts up to three times
@@ -85,6 +86,7 @@ export class Legs extends Stunts {
     const n = L.stat && !['bosses', 'aces', 'blocks', 'jumps'].includes(L.stat) ? L.n + more : L.n;
     this.goal = { kind, text: L.text, n: L.stat ? n : 0, stat: L.stat, base: L.stat ? this.stats[L.stat] || 0 : 0, now: 0, done: false, broken: false };
     if (L.time) this.goal.left = (this.gate.d - p.d) / (41 + this.hard * 6);
+    if (kind === 'boss' && this.boss) this.goal.text = TRICK[this.boss.kind].text;
     this[`begin_${kind}`]?.();
     this.emit('leg', { kind });
   }
@@ -96,7 +98,7 @@ export class Legs extends Stunts {
   reached() {
     const p = this.p;
     this.goal.done = true; this.stats.goals++;
-    p.nitro = 1; p.armor = Math.min(100, p.armor + 6);
+    p.nitro = Math.min(1, p.nitro + 0.2); p.armor = Math.min(100, p.armor + 6);
     this.addCombo(3);
     this.award(1000 + 250 * this.gateN, 'GOAL', p.x, p.d + 8);
     this.emit('goal', { kind: this.goal.kind });
@@ -104,12 +106,10 @@ export class Legs extends Stunts {
   spoil(by) { const g = this.goal; if (g && !g.stat && g.left === undefined && !g.done && ['shell', 'bullet'].includes(by)) g.broken = true; }
 
   // More police than usual for this stretch
-  get crowd() { return this.leg === 'swarm' ? { moto: 4 + Math.floor(this.hard * 2), car: 1, buggy: 0 } : this.leg === 'boss' || this.leg === 'chase' ? { moto: 1, car: 0, buggy: 0 } : null; }
+  get crowd() { return this.leg === 'swarm' ? { moto: 4 + Math.floor(this.hard * 2), car: 1, buggy: 0 } : this.leg === 'boss' || this.leg === 'chase' ? { moto: this.boss?.kind === 'mecha' ? 3 : 1, car: 0, buggy: 0 } : null; }
 
   begin_swarm() { this.copT = 0; }
-  begin_brakes() { this.p.nitro = 1; }
   run_brakes(dt) { // the nitro does not run out, and the clock runs
-    this.p.nitro = Math.min(1, this.p.nitro + dt * 0.6);
     const g = this.goal; if (g && !g.done && (g.left = Math.max(0, g.left - dt)) === 0) g.broken = true;
   }
   run_ramps(dt, w) {

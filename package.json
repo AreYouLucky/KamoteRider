@@ -7,12 +7,10 @@
     "dev": "vite",
     "build": "vite build",
     "build:one": "vite build --mode one",
-    "test": "node test/garage.mjs && node test/missions.mjs && node test/aim.mjs && node test/solid.mjs && node test/worlds.mjs && node test/stunts.mjs && node test/legs.mjs && node test/drive.mjs && node test/replay.mjs && node test/voices.mjs && node test/bot.mjs"
+    "test": "node test/garage.mjs && node test/missions.mjs && node test/aim.mjs && node test/solid.mjs && node test/worlds.mjs && node test/stunts.mjs && node test/legs.mjs && node test/errands.mjs && node test/heat.mjs && node test/riders.mjs && node test/bosses.mjs && node test/bets.mjs && node test/drive.mjs && node test/replay.mjs && node test/voices.mjs && node test/bot.mjs"
   },
   "dependencies": {
     "@fontsource-variable/archivo": "^6.0.1",
-    "@fontsource/barlow-condensed": "^6.0.0",
-    "@fontsource/bungee": "^6.0.0",
     "three": "^0.188.0"
   },
   "devDependencies": {

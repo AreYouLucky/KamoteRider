@@ -5,10 +5,11 @@ import { SUN, SUN0, sunColor, breeze, followRoad, grade, footed, seeThrough, win
 import { Sky } from './sky.js';
 import { Country, horizon, cliff, SLOPE } from './terrain.js';
 import { seaMesh } from './sea.js';
-import { weld, Shape, glow } from './shape.js';
+import { weld, Shape, glow, many, slim } from './shape.js';
 import { drift, driftBumps, asphalt, asphaltBumps, cloudMap, concrete, concreteBumps, facadeBumps, turf, turfBumps, facades, leaves, shopRect, shops, signRect, SIGN_COUNT, softDot } from './textures.js';
 import { seeded, FIRST_LIGHT, ROAD_HALF } from './sim.js';
 import { Corners } from './corners.js';
+import { Kit } from './street.js';
 import { zoneAt, landOf, landWeight, firstLand, FIRST, LANDS, GAP, START } from './lands.js';
 import { PLACES, giant } from './places.js';
 import { COUNTRIES } from './worlds.js';
@@ -239,7 +240,7 @@ export class Block {
     }
     g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
     g.deleteAttribute('finish');
-    return weld(g);
+    return slim(weld(g));
     };
     const walls = this.wallS.solid.length && new THREE.Mesh(sized(this.wallS.solid, 5), m.wall);
     if (walls) { walls.castShadow = true; solid.add(walls); } // walls, not the pictures on them
@@ -583,8 +584,7 @@ export class City {
     this.kit = (zone, n) => { const list = (this.kits[zone] ||= []); return (list[n] ||= this.make(makers[zone], n + 1)); };
     this.plans = LANDS.flatMap((zone) => Array.from({ length: SORTS }, (_, n) => () => this.kit(zone, n)));
     this.tick = 0; this.ahead = AHEAD; // pieces of road to be seen
-    this.pool = [];
-    this.live = new Map();
+    this.live = new Map(); // number of the piece -> { z, lamps, kit }
     this.wet = { value: 0 };
     this.rain = 0;
     this.night = 0;
@@ -619,7 +619,7 @@ export class City {
     this.makeSkylights();
   }
 
-  make(build, seed) { Shape.low = true; const piece = build(seed); Shape.low = false; return piece; } // made of many small things
+  make(build, seed) { Shape.low = true; const piece = build(seed); Shape.low = false; return new Kit(piece, this.scene); } // made of many small things
 
   // What paint, chrome and glass reflect: the sky plus rows of lit shops and street lamps, once per time of day
   makeSkylights() {
@@ -658,11 +658,7 @@ export class City {
   }
 
   // Draw a new piece once, out of sight: the graphics chip gets it now and not in the middle of a ride
-  trying(piece) {
-    if (!piece) return;
-    this.trial = piece.clone(); this.trial.position.set(0, -400, this.floor.position.z); this.trial.traverse((o) => { o.frustumCulled = false; o.castShadow = false; });
-    this.scene.add(this.trial);
-  }
+  trying(kit) { if (!kit || kit.at?.length) return; this.trial = kit; kit.place([this.floor.position.z], -400); kit.look(() => true, () => false); }
 
   // The first stretch of a ride, before it starts
   prepare(d) { const first = Math.floor((d - 30) / PIECE); for (let i = first; i <= first + this.ahead + 4; i++) { const [zone, n] = this.kindOf(i).split(':'); if (n) this.kit(zone, +n); } }
@@ -670,28 +666,23 @@ export class City {
   update(d, chase, time, road) {
     const first = Math.floor((d - 30) / PIECE);
     // In the menu: one after the other. During a ride only what the road needs soon, far enough ahead and with a pause in between
-    if (this.trial) { this.scene.remove(this.trial); this.trial = null; }
+    if (this.trial) { this.trial.place([]); this.trial = null; this.stretch = ''; }
     if (this.idle) this.trying(this.plans.shift()?.());
-    else if (this.tick++ % 30 === 0) for (let i = first; i < first + this.ahead + 14; i++) { const [zone, n] = this.kindOf(i).split(':'); if (n && !this.kits[zone]?.[+n]) { this.kit(zone, +n); break; } }
-    if (this.from !== firstLand()) { this.from = firstLand(); for (const [i, piece] of this.live) { this.scene.remove(piece); this.pool.push(piece); this.live.delete(i); } } // the ride starts in another country
-    for (const [i, piece] of this.live) if (i < first || i > first + this.ahead) { this.scene.remove(piece); this.pool.push(piece); this.live.delete(i); }
-    for (let i = first; i <= first + this.ahead; i++) {
-      if (this.live.has(i)) continue;
-      const key = this.kindOf(i);
-      const at = this.pool.findIndex((p) => p.userData.key === key);
-      let piece;
-      if (at >= 0) piece = this.pool.splice(at, 1)[0];
-      else {
-        const [zone, n] = key.split(':'), src = key === 'x' ? this.cross : n ? this.kit(zone, +n) : this.street[+key];
-        piece = src.clone();
-        piece.traverse((o) => { o.frustumCulled = false; o.updateMatrix(); o.matrixAutoUpdate = false; }); // the bend may bring it into view. Nothing in it ever moves
-        piece.userData = { key, lamps: src.userData.lamps };
+    else if (this.tick++ % 30 === 0) for (let i = first; i < first + this.ahead + 14; i++) { const [zone, n] = this.kindOf(i).split(':'); if (n && !this.kits[zone]?.[+n]) { this.trying(this.kit(zone, +n)); break; } }
+    const stretch = `${first} ${this.ahead} ${firstLand()}`; // which pieces of road are there
+    if (stretch !== this.stretch) {
+      this.stretch = stretch; this.live.clear();
+      const now = new Map();
+      for (let i = first; i <= first + this.ahead; i++) {
+        const [key, n] = this.kindOf(i).split(':'), kit = key === 'x' ? this.cross : n ? this.kit(key, +n) : this.street[+key], z = -(i * PIECE + PIECE / 2);
+        if (kit === this.trial) this.trial = null;
+        if (!now.has(kit)) now.set(kit, []);
+        now.get(kit).push(z); this.live.set(i, { z, lamps: kit.lamps });
       }
-      this.scene.add(piece);
-      piece.position.z = -(i * PIECE + PIECE / 2); piece.updateMatrix(); piece.updateMatrixWorld(true);
-      this.live.set(i, piece);
+      for (const kit of this.shown || []) if (!now.has(kit)) kit.place([]);
+      for (const [kit, at] of now) kit.place(at);
+      this.shown = [...now.keys()];
     }
-    for (const [i, piece] of this.live) piece.children.find((o) => o.name === 'near').visible = i * PIECE - d < 60;
     // Where the road goes next
     const dir = followRoad(road, d);
     this.floor.position.z = -Math.floor(d / 2.5) * 2.5 - 170;
@@ -728,14 +719,21 @@ export class City {
     this.hemi.intensity = now.hemi;
     this.scene.environment = this.env[this.weather];
     this.scene.environmentIntensity = 0.95;
-    mats.front.emissiveIntensity = this.night * 0.85;
-    mats.shop.emissiveIntensity = 0.1 + this.night * 0.95;
-    mats.pool.opacity = this.night * 0.95;
+    many(mats.front).emissiveIntensity = this.night * 0.85;
+    many(mats.shop).emissiveIntensity = 0.1 + this.night * 0.95;
+    many(mats.pool).opacity = this.night * 0.95;
     // Move the shadow area in whole shadow pixels, so shadows do not shimmer
     const px = 54 / this.sun.shadow.mapSize.x, py = 40 / this.sun.shadow.mapSize.y, z = -d - 22, to = this.sun.target.position.set(0, 0, z);
     side1.set(0, 1, 0).cross(SUN).normalize(); up1.copy(SUN).cross(side1);
     const u = to.dot(side1), v = to.dot(up1);
     to.addScaledVector(side1, Math.round(u / px) * px - u).addScaledVector(up1, Math.round(v / py) * py - v);
     this.sun.position.copy(SUN).multiplyScalar(110).add(this.sun.target.position);
+    // Of the pieces of road: people only near by, shadows only from what stands in the shadow area
+    const S = this.sun.shadow.camera, over = (axis, box, z, a, b) => { // does the box, moved to z, reach into a..b along this axis?
+      const m = axis.x * (box.min.x + box.max.x) / 2 + axis.y * (box.min.y + box.max.y) / 2 + axis.z * ((box.min.z + box.max.z) / 2 + z) - axis.dot(to), r = (Math.abs(axis.x) * (box.max.x - box.min.x) + Math.abs(axis.y) * (box.max.y - box.min.y) + Math.abs(axis.z) * (box.max.z - box.min.z)) / 2;
+      return m + r > a && m - r < b;
+    };
+    const near = (z) => -z - PIECE / 2 - d < 60, throws = (z, box) => over(side1, box, z, S.left, S.right) && over(up1, box, z, S.bottom, S.top) && over(SUN, box, z, -80, 110);
+    for (const kit of this.shown) kit.look(near, throws);
   }
 }

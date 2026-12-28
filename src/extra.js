@@ -117,11 +117,12 @@ export class Extra extends Arms {
     if (!b) { this.bossWait -= w; return; }
     b.age += w;
     if (this.p.gun === 'none' && (this.gunT2 -= w) <= 0) { this.gunT2 = 9; this.giveGun(this.p.d + 90); } // nobody has to kick a gunship
-    let rel = b.air ? 30 : 24, to = clamp(p.x * 0.6 + Math.sin(b.age * 0.7) * 3.4, -5.5, 5.5), grip = 1.6;
+    const lured = this.traps.some((t) => !t.used && !b.air), sway = Math.sin(b.age * 0.7); // with a trap ahead it comes after the rider
+    let rel = b.air ? 30 : 24, to = clamp(lured ? p.x * 0.9 + sway * 0.8 : p.x * 0.6 + sway * 3.4, -5.5, 5.5), grip = lured ? 2.4 : 1.6;
     b.t -= w;
     if (b.act === 'idle') {
       if (b.age > 42) b.act = 'leave';
-      else if (b.t <= 0 && b.d - p.d < 45) this.bossAct(b);
+      else if (b.t <= 0 && b.d - p.d < 45 && !lured) this.bossAct(b);
     } else if (b.act === 'barrels') {
       if (b.t <= 0) {
         this.mines.push({ id: this.nextId++, x: b.x + this.range(-1, 1), d: b.d - b.hl - 1.5, r: 0.9, barrel: true });
@@ -140,7 +141,8 @@ export class Extra extends Arms {
       rel = 11; to = b.dir * 5.7; grip = 5;
       if (b.d - p.d > 15) b.t = Math.max(b.t, 1);
       else if (Math.abs(b.x - to) < 0.7 && b.t <= 0) { b.dir *= -1; b.t = 0.7; if (--b.left <= 0) this.rest(b); }
-    } else if (b.act === 'warn') { to = b.x; if (b.t <= 0) { b.act = 'slam'; b.t = 1; } }
+    } else if (b.act === 'stuck') { to = b.x; rel = 11; if (b.t <= 0) this.rest(b); }
+    else if (b.act === 'warn') { to = b.x; if (b.t <= 0) { b.act = 'slam'; b.t = 1; } }
     else if (b.act === 'slam') { to = b.x; rel = -1; if (b.t <= 0) this.rest(b); }
     else if (b.act === 'missiles') {
       if (b.t <= 0) {
@@ -162,7 +164,7 @@ export class Extra extends Arms {
     for (const o of this.things) if (!o.dead && Math.abs(o.x - b.x) < o.hw + b.hw && Math.abs(o.d - b.d) < o.hl + b.hl) this.smash(o, '', true);
     for (const t of this.traffic) if (!t.wrecked && Math.abs(t.x - b.x) < t.hw + b.hw && Math.abs(t.d - b.d) < t.hl + b.hl) this.wreckTraffic(t, Math.sign(t.x - b.x || 1) * 9);
     if (p.y < (b.kind === 'mecha' ? 6 : 4) && this.touch(b)) {
-      if (this.hit(30, 'boss', 1.7)) { p.v *= 0.7; p.vx = -Math.sign(b.x - p.x || 1) * 10; if (b.act === 'slam') this.rest(b); }
+      if (b.act !== 'stuck' && this.hit(30, 'boss', 1.7)) { p.v *= 0.7; p.vx = -Math.sign(b.x - p.x || 1) * 10; if (b.act === 'slam') this.rest(b); }
       this.wall(b, w);
     }
   }

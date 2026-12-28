@@ -50,7 +50,7 @@ export class Stunts {
       const t = TRICKS[p.trick], again = this.tried.filter((k) => k === p.trick).length;
       this.stats.tricks++;
       this.addCombo(2);
-      p.nitro = Math.min(1, p.nitro + 0.12);
+      this.juice(0.12);
       this.award(Math.round((t.pay / again + p.trickPay) / 10) * 10, t.name, p.x, p.d + 6);
       p.trick = null;
     }
@@ -74,7 +74,7 @@ export class Stunts {
       this.addCombo(1 + (clean ? 2 : 0));
       this.award(Math.min(2500, 250 * g.n) + (fast ? 500 : 0) + (clean ? 500 : 0), fast && clean ? 'CHECKPOINT, FAST AND CLEAN' : fast ? 'CHECKPOINT, FAST' : clean ? 'CHECKPOINT, CLEAN' : 'CHECKPOINT', p.x, p.d + 8);
       p.armor = Math.min(100, p.armor + Math.round(14 - this.hard * 8));
-      if (fast) p.nitro = 1;
+      if (fast) p.nitro = Math.min(1, p.nitro + 0.15);
       this.saved = { d: g.d, n: g.n };
       this.passed(g.n);
       this.emit('gate', { at: g.d, n: g.n, fast, clean });
@@ -88,7 +88,7 @@ export class Stunts {
     const p = this.p;
     this.over = null; this.backs++;
     this.reown();
-    Object.assign(p, { d: this.saved.d + 3, x: 2, v: 24, vx: 0, armor: 100, inv: 3, bust: 0, calm: 0, y: 0, vy: 0, air: 0, flip: 0, tilt: 0, wheel: 0, wheelT: 0, wheelRest: 0, load: 0, slip: 0, tip: 0, bank: 0, drag: 0, grind: 0, flat: 0, slick: 0, bog: 0, mad: 0, hop: null, trick: null, trickF: 0, nitro: Math.max(0.5, p.nitro) });
+    Object.assign(p, { d: this.saved.d + 3, x: 2, v: 24, vx: 0, armor: 100, inv: 3, bust: 0, calm: 0, y: 0, vy: 0, air: 0, flip: 0, tilt: 0, wheel: 0, wheelT: 0, wheelRest: 0, load: 0, slip: 0, tip: 0, bank: 0, drag: 0, grind: 0, flat: 0, slick: 0, bog: 0, mad: 0, hop: null, trick: null, trickF: 0, nitro: Math.max(0.2, p.nitro) });
     for (const k of ['cops', 'tanks', 'mines', 'strikes', 'shots', 'fuses', 'fires']) this[k] = [];
     this.traffic = this.traffic.filter((t) => Math.abs(t.d - p.d) > 70);
     this.things = this.things.filter((t) => Math.abs(t.d - p.d) > 60); this.wires = this.wires.filter((t) => Math.abs(t.d - p.d) > 60);

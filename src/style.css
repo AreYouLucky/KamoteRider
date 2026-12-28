@@ -206,3 +206,11 @@ body.frozen #flash::before { content: ''; position: fixed; inset: 0; background:
 .touch #perks { top: calc(max(16px, var(--st)) + 80px); display: flex; gap: 4px; } .touch #perks i { width: 22px; height: 22px; padding: 4px; } .touch #perks b { font-size: 10px; right: 1px; }
 .touch #boss { top: calc(max(8px, var(--st)) + 30px); } .touch #icebar { top: calc(max(8px, var(--st)) + 40px); } .touch #bust { top: calc(max(8px, var(--st)) + 48px); } #boss { top: 74px; }
 #quick { position: fixed; left: 50%; bottom: 14%; transform: translateX(-50%); padding: 16px 34px; background: var(--red); color: #fff; font: italic 900 expanded 24px/1 Archivo, sans-serif; z-index: 6; } #quick[hidden] { display: none; }
+
+/* The package on the bike */
+#jobcare { background: var(--yellow, #ffc42e) !important; } #jobcare.low { background: var(--red) !important; } #jobrow svg { display: none; } #jobrow[hidden] { display: none !important; }
+#jobrow span { white-space: nowrap; } .touch #gauges #jobrow { top: calc(max(16px, var(--st)) + 73px); } .touch #jobrow svg { display: block; position: absolute; left: 132px; top: -1px; width: 11px; height: 11px; fill: none; stroke: #ffc42e; stroke-width: 2.4; }
+.touch #hud.loaded #perks { top: calc(max(16px, var(--st)) + 92px); } .touch #hud.loaded #gauges #stolen { top: calc(max(16px, var(--st)) + 83px); }
+body:has(#boss:not([hidden])) #banner { top: calc(max(20px, var(--st)) + 88px); } /* below the name of the boss */
+#bettext { position: absolute; left: 50%; top: calc(max(8px, var(--st)) + 30px); transform: translateX(-50%); color: #e6e9ee; font-size: 13px; font-weight: 600; white-space: nowrap; text-shadow: 0 1px 3px #000; } #bettext[hidden] { display: none; }
+#hud:not(.touch #hud) #turns { margin-top: 22px; }

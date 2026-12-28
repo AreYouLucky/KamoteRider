@@ -65,6 +65,31 @@ export class Sprites {
   }
 }
 
+// Wind: thin streaks of air that stand in the world, so they fly past the faster the rider goes. Never in the middle of the road
+export class Wind {
+  constructor(scene, count = 34) {
+    const seed = new Float32Array(count * 12), corner = new Float32Array(count * 8), idx = [];
+    for (let i = 0; i < count; i++) {
+      const s = [-0.35 + (i * 0.618 % 1) * 3.84, 2.3 + Math.random() * 4.2, Math.random()], k = i * 4; // round the rider, above and beside
+      for (let c = 0; c < 4; c++) { seed.set(s, (k + c) * 3); corner.set([c >> 1, c % 2 ? 1 : -1], (k + c) * 2); }
+      idx.push(k, k + 1, k + 2, k + 2, k + 1, k + 3);
+    }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(seed, 3)); g.setAttribute('corner', new THREE.BufferAttribute(corner, 2)); g.setIndex(idx);
+    this.u = { cam: { value: new THREE.Vector3() }, much: { value: 0 }, reach: { value: 1 } };
+    this.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, forceSinglePass: true, toneMapped: false, uniforms: this.u,
+      vertexShader: `attribute vec2 corner; uniform vec3 cam; uniform float much, reach; varying vec2 at; varying float a;
+        void main(){ float far = mod(position.z * 30. - cam.z, 30.), wide = .006 + (30. - far) * .0009; vec2 out_ = vec2(cos(position.x), sin(position.x));
+        vec3 p = vec3(cam.xy + out_ * position.y + vec2(-out_.y, out_.x) * corner.y * wide, cam.z - 30. + far - corner.x * reach);
+        at = corner; a = much * smoothstep(0., 9., far) * smoothstep(29.5, 24., far) * step(.1, p.y); gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.); }`,
+      fragmentShader: 'varying vec2 at; varying float a; void main(){ gl_FragColor = vec4(vec3(.85,.93,1.) * a * (1. - at.y * at.y) * at.x * (1. - at.x) * 4., 1.); }',
+    }));
+    this.mesh.frustumCulled = false; this.mesh.renderOrder = 4; this.mesh.visible = false; scene.add(this.mesh);
+  }
+  // much: 0 to 1
+  update(camera, speed, much) { this.mesh.visible = much > 0.02; this.u.cam.value.copy(camera.position); this.u.reach.value = 0.8 + speed * 0.075; this.u.much.value = much; }
+}
+
 export class Rain {
   constructor(scene, count) {
     const p = new Float32Array(count * 6), end = new Float32Array(count * 2);

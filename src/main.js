@@ -8,7 +8,9 @@ import { View } from './view.js';
 import { Sound } from './audio.js';
 import { Input } from './input.js';
 import { GUNS } from './arms.js';
-import { PERK } from './perks.js';
+import { TRICK } from './tricks.js';
+import { Bets, BETS, STAKES } from './bets.js';
+import { PERK, JOB, HIDEOUT, MATE } from './perks.js';
 import { Online, WHY } from './online.js';
 import { Missions } from './missions.js';
 import { Replay } from './replay.js';
@@ -42,6 +44,7 @@ let store = null;
 try { store = localStorage; } catch { /* storage is switched off */ }
 const garage = new Shop(store);
 const missions = new Missions(store);
+const wagers = new Bets(store);
 const voice = new Voice($('bubble'), sound);
 const replay = new Replay(view, sound, $('film'));
 const turns = new Turns($('turns'));
@@ -90,11 +93,11 @@ const ZONES = {
   alien: ['Alien planet', 'Low gravity. Jump and hold your tricks longer.'], heaven: ['Heaven', 'You float here. Mind the falling harps.'], hell: ['Hell', 'Lava burns. Fire falls on the red circles.'], ocean: ['Open sea', 'Sharks jump at the red circles. Ships fire too.'], rainbow: ['Rainbow land', 'Ride over the arrows for a boost.'],
   jungle: ['Coconut jungle', 'Fallen trees ahead. Jump or steer.'], desert: ['Desert', 'Deep sand slows you down.'], snow: ['Snow pass', 'Slippery. Turn early.'], canyon: ['Red canyon', 'Rocks fall on the red circles.'], mud: ['Muddy rice fields', 'Stay out of the deep mud.'],
   highway: ['Province road', 'Open road. Go fast.'], sea: ['Seaside', 'Sand, sun and sirens.'], mountain: ['Mountain road', 'Tight curves. Mind the rock.'], base: ['Secret military base', 'You should not be here. Take everything.'], city: ['Back in the city', 'Tight traffic. Squeeze through.'] };
+const HIDE_WORD = { market: 'Hidden in the market', jacket: 'New jacket', trucks: 'Slipped away' }, MATE_WORD = { friend: 'Throws slippers at the police.', mechanic: 'Repairs the bike on the way.', titaback: 'Shouts at police who want to hit you.', lola: 'Has a bottle of fuel for you.' };
 const LEG = { swarm: 'Police swarm', rush: 'Rush hour', ramps: 'Ramp run', rival: 'A rival', brakes: 'No brakes', blocks: 'Roadblocks', chase: 'Chopper chase', blitz: 'Shell rain' };
 const TROUBLE = {
   works: ['Road works', 'One lane is closed. There is a repair kit inside.'], roadblock: ['Roadblock', 'Find the open lane, or jump over it.'], gang: ['Rival gang', 'They want your road. Kick them off their bikes.'], riot: ['Street riot', 'Burning tyres. Take the open side.'],
   twister: ['Ipo-ipo', 'A twister. Ride into it if you dare.'], swat: ['SWAT van', 'It drops spikes on the road. Steer around them.'], rage: ['Galit si Manong', 'You scratched his jeepney. Do not let him ram you.'] };
-const BOSS_TIP = { mecha: 'Stay out of the red circles. Shoot it.', bigtruck: 'Dodge the barrels. Shoot it.', bigjeep: 'Dodge the rolling tyres. Shoot it.', gunship: 'Slip through the gap in the bullets. Shoot it.', dozer: 'Mind the blade and the rocks. Shoot it.' };
 // News: one quiet line at the top. On a phone only a finished mission is worth it; the rest is heard and seen on the road.
 function banner(title, text, kind = '', must) {
   if (touch && !must) return;
@@ -120,6 +123,7 @@ function begin() {
   sim = new Sim(...args);
   replay.begin(...args);
   missions.begin();
+  if (startStage) wagers.pick = null; wagers.begin(garage); betting();
   paid = given = 0; view.farthest = far.get();
   voice.quiet();
   view.reset(); view.city.prepare(sim.p.d);
@@ -145,7 +149,7 @@ let back = 'home';
 function show(screen) {
   const was = menu.dataset.screen;
   if (screen === 'back') screen = back;
-  else if (['garage', 'how', 'settings', 'jobs', 'board'].includes(screen)) back = was;
+  else if (['garage', 'how', 'settings', 'jobs', 'board', 'betting'].includes(screen)) back = was;
   if ((screen === 'garage' || screen === 'home') && mode === 'end') { // away from the wreck, back to a whole bike
     sim = idle();
     view.reset();
@@ -197,9 +201,24 @@ function money() {
   for (const el of document.querySelectorAll('.dot')) el.hidden = !garage.canBuy;
   const r = RIDES[garage.ride];
   $('way').textContent = garage.way === 'one' ? 'One-way' : 'Two-way';
+  betting();
   $('land').textContent = WORLDS[garage.land]?.name || 'Philippines';
   for (const [k, v] of [['brand', r.brand], ['model', r.model], ['type', r.type]]) for (const el of document.querySelectorAll(`[data-${k}]`)) el.textContent = v;
   for (const el of document.querySelectorAll('[data-shot]')) if (el.src !== shots[garage.ride]) el.src = shots[garage.ride];
+}
+function betting() {
+  const p = wagers.pick, poor = garage.coins < STAKES[0];
+  $('bet').textContent = p ? `${p.stake} coins` : 'None';
+  $('betsays').textContent = poor ? `You need ${STAKES[0]} coins for a bet. Ride first to earn some.` : 'Win and you get double back. Lose, crash or go home first and the coins are gone.';
+  $('bets').replaceChildren(...wagers.offers.map((id) => make('li', {}, make('strong', { textContent: BETS[id].text }), make('div', { className: 'seg' }, ...STAKES.map((n) => {
+    const on = p?.id === id && p.stake === n, b = make('button', { disabled: n > garage.coins }, make('b', { textContent: n }), make('small', { textContent: `win ${n * 2}` }));
+    b.dataset.stake = n; b.dataset.bet = id; b.setAttribute('aria-pressed', on); b.setAttribute('aria-label', `Bet ${n} coins: ${BETS[id].text}`); return b;
+  })))));
+}
+function wager(result) { // the bet is decided
+  if (!result) return;
+  const b = wagers.last; onEvent({ type: result });
+  banner(b.won ? 'Bet won' : 'Bet lost', b.won ? `+${b.stake * 2} coins` : `${b.stake} coins gone`, b.won ? 'gift' : 'alert');
 }
 function jobs() {
   for (const el of document.querySelectorAll('[data-jobs]')) el.textContent = `${missions.jobs.filter((j) => j.done).length}/3`;
@@ -323,9 +342,10 @@ function goOn() {
 
 function finish() {
   mode = 'end'; $('quick').hidden = true;
+  wager(wagers.check(sim.stats, garage, true));
   hadJobs = missions.jobs.map((j) => j.had);
   missions.end();
-  voice.quiet();
+  if (wagers.last?.won !== false) voice.quiet();
   const score = Math.floor(sim.score), old = best.get(), s = sim.stats, coins = Shop.earned(sim), record = score > old && !startStage;
   if (!startStage) { garage.earn(coins - given); given = coins; if (record) best.set(score); if (sim.p.d > far.get()) far.set(Math.floor(sim.p.d)); } // practice rides (?wave=) do not count
   $('hud').hidden = true;
@@ -339,6 +359,7 @@ function finish() {
   if (sim.saved) go.textContent = `Go on from checkpoint ${sim.saved.n}${price ? ` (${price} coins)` : ''}`;
   $('again').hidden = !sim.over || !replay.log.length;
   const rows = [['Best', num(Math.max(old, startStage ? 0 : score))], ['Distance', `${(sim.p.d / 1000).toFixed(1)} km`], ['Checkpoints', s.gates], ['Goals', s.goals], ['Tricks', s.tricks], ['Police taken out', s.takedowns], ['Cars blown up', s.wrecked], ['Bikes stolen', s.stolen], ['Bosses beaten', s.bosses], ['Longest jump', `${Math.round(s.jump)} m`], ['Backflips', s.flips]];
+  if (wagers.last) rows.unshift(['Bet', wagers.last.won ? `Won ${wagers.last.stake * 2}` : `Lost ${wagers.last.stake}`]);
   due = !startStage && score > 0 ? { score, metres: Math.floor(sim.p.d), secs: Math.max(1, Math.ceil(sim.time)), ride: garage.ride } : null;
   placed();
   $('rows').replaceChildren(...rows.flatMap(([k, v]) => [make('dt', { textContent: k }), make('dd', { textContent: v })]));
@@ -360,9 +381,10 @@ function onEvent(e) {
   } else if (e.type === 'arm') banner(ARMS[e.item][0], touch ? ARMS[e.item][2] : ARMS[e.item][1], 'gift');
   else if (e.type === 'zone') banner(...ZONES[e.zone], e.zone === 'base' ? 'alert' : '');
   else if (e.type === 'leg') { if (LEG[e.kind]) banner(LEG[e.kind], sim.goal.text, 'alert'); }
-  else if (e.type === 'goal') banner('Goal reached', 'Full nitro and 20 coins.', 'gift');
+  else if (e.type === 'goal') banner('Goal reached', 'Some nitro and 20 coins.', 'gift');
   else if (e.type === 'perk') { banner(PERK[e.kind][0], PERK[e.kind][1], 'gift'); powers(); }
-  else if (e.type === 'boss') banner(e.name, BOSS_TIP[e.kind], 'alert boss');
+  else if (e.type === 'boss') banner(e.name, `${TRICK[e.kind].text}. That hurts it most.`, 'alert boss');
+  else if (e.type === 'weak') banner('Weak spot', 'That hurt. Again!', 'gift');
   else if (e.type === 'trouble') { if (TROUBLE[e.kind]) banner(...TROUBLE[e.kind], 'alert'); }
   else if (e.type === 'mad') { document.body.classList.add('mad'); banner('Kamote mode', 'Nothing can hurt you. Smash everything.', 'gift'); }
   else if (e.type === 'madover') document.body.classList.remove('mad');
@@ -371,6 +393,13 @@ function onEvent(e) {
   else if (e.type === 'earned') banner('Weapon ahead', 'You kicked for it.', 'gift');
   else if (e.type === 'bossdown') banner('Boss destroyed', 'It dropped the good stuff.', 'gift');
   else if (e.type === 'steal') banner(`Stolen: ${RIDES[e.kind].name}`, RIDES[e.kind].says, 'gift');
+  else if (e.type === 'job') banner(`Deliver: ${JOB[e.kind][0]}`, e.risky ? 'It breaks easily. Big pay if it survives.' : 'Ride clean to the checkpoint.', 'gift');
+  else if (e.type === 'ruined') banner(`${JOB[e.kind][0]} ruined`, 'No pay for that one.', 'alert');
+  else if (e.type === 'delivered') banner('Delivered', `${e.coins} coins${e.fast ? ', fast' : ''}${e.care > 0.9 ? ', not a scratch' : ''}`, 'gift');
+  else if (e.type === 'seen') banner('They saw you', 'Shake the police off first, then hide.', 'alert');
+  else if (e.type === 'escape') banner(HIDE_WORD[e.how], 'The police lost you. The bike is patched up.', 'gift');
+  else if (e.type === 'ride_on') banner(`${MATE[e.kind][0]} rides along`, MATE_WORD[e.kind], 'gift');
+  else if (e.type === 'ride_off') banner(e.scared ? `${MATE[e.kind][0]} got off` : 'Thanks for the ride', e.scared ? 'Too many hits. No fare.' : `${e.coins} coins`, e.scared ? 'alert' : 'gift');
   else if (e.type === 'cargo') banner('Tank delivery', 'The chopper is bringing one. Shoot it down first.', 'alert');
   else if (e.type === 'jump' && jumps++ < 3) banner('Airborne', touch ? 'Trick button for Superman, Wheelie for a backflip' : 'E for Superman, W for a backflip');
   else if (e.type === 'bank' && banks++ < 2) banner(e.line ? 'Perfect line' : 'Banking', 'Slipper on the road fills your nitro.', 'gift');
@@ -413,21 +442,22 @@ function hud() {
   $('combo').style.transform = `scaleX(${sim.combo ? sim.comboT / 4.5 : 0})`;
   $('rage').style.transform = `scaleX(${p.mad > 0 ? p.mad / 7 : sim.rage})`;
   text('speed', String(Math.round(p.v * 3.6)));
-  text('lane', p.bank > 0.25 ? `Banking ${p.bank.toFixed(1)} s` : p.wheel > 0.6 ? `Wheelie ${p.wheelT.toFixed(1)} s` : sim.oncoming ? 'Wrong side: x2' : '');
+  text('lane', p.bank > 0.25 ? `Banking ${p.bank.toFixed(1)} s` : p.wheel > 0.6 ? `Wheelie ${p.wheelT.toFixed(1)} s` : sim.oncoming ? 'Wrong side: x2' : touch || !wagers.live ? '' : wagers.line(sim.stats));
+  if (touch) { text('bettext', wagers.line(sim.stats)); $('bettext').hidden = !wagers.live || !!sim.boss; }
   const r = sim.ride, boss = sim.boss, prey = sim.prey;
   if (shown.stars !== sim.stars) { shown.stars = sim.stars; [...$('stars').children].forEach((el, i) => el.classList.toggle('on', i < sim.stars)); $('stars').setAttribute('aria-label', `Wanted level ${sim.stars} of 5`); }
   $('stolen').hidden = !r.stolen;
   text('ridename', r.stolen ? 'Stolen' : 'Bike');
   if (r.stolen) $('ridetime').style.transform = `scaleX(${Math.max(0, r.time / RIDES[r.kind].time)})`;
   $('boss').hidden = !boss;
-  if (boss) { text('bossname', boss.name); $('bosshp').style.transform = `scaleX(${Math.max(0, boss.hp / boss.max)})`; }
+  if (boss) { text('bossname', sim.goal?.kind === 'boss' ? boss.name : `${boss.name}: ${TRICK[boss.kind].text}`); $('bosshp').style.transform = `scaleX(${Math.max(0, boss.hp / boss.max)})`; }
   $('steal').hidden = $('stealpad').hidden = !prey;
   if (prey) {
     text('stealname', `Steal the ${RIDES[prey.kind].type.toLowerCase()}`);
     const at = view.toScreen(prey.o.x, prey.o.d, 2.6);
     $('steal').style.transform = `translate(${Math.min(stage.W - 120, Math.max(120, at.ok ? at.x : stage.W / 2)) | 0}px, ${Math.min(stage.H * 0.7, Math.max(stage.H * 0.3, at.ok ? at.y : stage.H)) | 0}px) translate(-50%, -100%)`;
   }
-  const bare = p.gun === 'none', prize = sim.kickable, now = !!prize && (prize.state === 'windup' || prize.state === 'ram');
+  const bare = p.gun === 'none', prize = sim.barrel || sim.kickable, now = !!sim.barrel || !!prize && (prize.state === 'windup' || prize.state === 'ram');
   text('gun', bare ? `Weapon in ${sim.need - sim.earned} kick${sim.need - sim.earned > 1 ? 's' : ''}` : GUNS[p.gun].name);
   if (shown.bare !== bare) { shown.bare = bare; firePad.classList.toggle('none', bare); $('gun').parentElement.classList.toggle('none', bare); }
   const cue = prize ? (now ? 'now' : 'ready') : ''; if (shown.cue !== cue) { shown.cue = cue; for (const el of [kickPad, $('kickrow')]) { el.classList.toggle('ready', cue === 'ready'); el.classList.toggle('now', cue === 'now'); } }
@@ -452,6 +482,8 @@ function hud() {
   { const can = shown.low && sim.pickups.find((k) => k.kind === 'fuel' && k.d > p.d), side = can ? can.x - p.x : 0; // where to go, for as long as it is low
     text('lowfuel', !shown.low ? '' : p.dry ? 'Out of fuel' : !can ? 'Low fuel' : side < -1.2 ? '\u25C0 Fuel' : side > 1.2 ? 'Fuel \u25B6' : 'Fuel ahead'); $('lowfuel').hidden = !shown.low; }
   $('nitro').style.transform = `scaleX(${p.nitro})`;
+  const job = sim.job; if (shown.job !== !!job) { $('jobrow').hidden = !(shown.job = !!job); $('hud').classList.toggle('loaded', !!job); }
+  if (job) { text('jobname', JOB[job.kind][2] || JOB[job.kind][0]); const care = Math.max(0, job.care); $('jobcare').style.transform = `scaleX(${care.toFixed(2)})`; $('jobcare').classList.toggle('low', care < 0.35); }
   $('bust').hidden = p.bust < 0.02;
   $('bustbar').style.transform = `scaleX(${p.bust})`;
   // Police right beside you, outside the rider's view
@@ -493,6 +525,8 @@ function hud() {
 }
 
 const STEP = 1 / 60;
+// A mistake in a sound or a message must never stop the picture
+const safely = (f, ...a) => { try { f(...a); } catch (e) { if (safely.said !== e.message) console.error(safely.said = e.message, e.stack); } };
 let last = performance.now(), bank = 0, tick = 0, seen = last, skip = 1, hz = 60;
 const gaps = [];
 function frame(now) {
@@ -519,7 +553,7 @@ function frame(now) {
       replay.add(dt, i);
       sim.step(dt, i);
       bank -= dt;
-      for (const e of sim.events.splice(0)) onEvent(e);
+      for (const e of sim.events.splice(0)) safely(onEvent, e);
     }
     bank = 0;
     if (!startStage) for (const j of missions.check(sim.stats)) {
@@ -527,14 +561,14 @@ function frame(now) {
       banner(j.goal ? 'Mission done' : j.text, `${j.goal ? `${j.text}: ` : ''}+${j.pay} coins`, 'gift', true);
       sound.handle({ type: 'mission' }, sim);
     }
-    hud();
+    if (wagers.live) wager(wagers.check(sim.stats, garage));
+    safely(hud);
     turns.update(sim, real);
     view.watchSpeed(real);
   } else if (mode === 'replay') { replay.frame(real); return; }
   else if (mode === 'end') { if (endT > 0) { if ((endT -= real) <= 0) finish(); } else if (menu.dataset.screen === 'result') replay.work(4); }
   view.render(sim, mode === 'pause' ? 0 : real, mode === 'ride' || mode === 'pause' || mode === 'end');
-  voice.update(mode === 'pause' ? 0 : real, sim, view, mode === 'ride');
-  sound.update(sim, mode === 'ride');
+  safely(() => { voice.update(mode === 'pause' ? 0 : real, sim, view, mode === 'ride'); sound.update(sim, mode === 'ride'); });
 }
 
 // The crash once more, and the video of it
@@ -571,7 +605,8 @@ async function saveVideo() {
 const DO = { goon: goOn, way: () => { garage.nextWay(); sim = idle(); money(); }, land: () => { garage.nextLand(); sim = idle(); money(); }, replay: rerun, unplay, save: saveVideo, ride: begin, resume: () => pause(false), quit: finish, home: () => show('home') };
 menu.addEventListener('click', (e) => {
   const b = e.target.closest('button');
-  if (b?.dataset.board) { list = b.dataset.board; board(); }
+  if (b?.dataset.stake) { wagers.choose(b.dataset.bet, +b.dataset.stake, garage.coins); sound.wake(); sound.handle({ type: 'click' }, sim); betting(); menu.querySelector(`[data-bet="${b.dataset.bet}"][data-stake="${b.dataset.stake}"]`)?.focus({ preventScroll: true }); }
+  else if (b?.dataset.board) { list = b.dataset.board; board(); }
   else if (b?.dataset.tab) { tab = b.dataset.tab; shelves(true); }
   else if (b?.dataset.step) pick(BIKES[(BIKES.indexOf(picked) + +b.dataset.step + BIKES.length) % BIKES.length]);
   else if (b?.id === 'deal') deal();
@@ -626,7 +661,7 @@ try { if (localStorage.getItem('kamote-rider-buzz') === 'off') shaky(false); } c
 $('buzz').addEventListener('click', () => { shaky(!buzz.on); buzz.play(80, 3); });
 addEventListener('keydown', (e) => {
   if (e.repeat) return;
-  if (e.code === 'KeyP' || e.code === 'Escape') { if (mode === 'replay') unplay(); else if (!menu.hidden && ['garage', 'how', 'settings', 'jobs', 'board'].includes(menu.dataset.screen)) show('back'); else pause(mode === 'ride'); }
+  if (e.code === 'KeyP' || e.code === 'Escape') { if (mode === 'replay') unplay(); else if (!menu.hidden && ['garage', 'how', 'settings', 'jobs', 'board', 'betting'].includes(menu.dataset.screen)) show('back'); else pause(mode === 'ride'); }
   if (e.code === 'KeyM') toggleMute();
   if ((e.code === 'Enter' || e.code === 'KeyR') && mode === 'end' && endT > 0) { e.preventDefault(); quick(); return; }
   if (e.code === 'KeyC') setView(!eyes);
@@ -634,6 +669,10 @@ addEventListener('keydown', (e) => {
 });
 addEventListener('blur', () => pause(true));
 document.addEventListener('visibilitychange', () => document.hidden && pause(true));
+// A phone short of memory can take the picture away. The ride waits, and everything painted once is painted again when it is back.
+const canvas3 = view.renderer.domElement, waits = $('paused').querySelector('p'), usual = waits.textContent;
+canvas3.addEventListener('webglcontextlost', () => { if (mode === 'replay') unplay(); pause(true); waits.textContent = 'Your device took the picture away for a moment. Getting it back.'; });
+canvas3.addEventListener('webglcontextrestored', () => { view.repaint(); waits.textContent = usual; });
 
 if (import.meta.env.DEV) window.game = { sound, garage, missions, replay, voice, rerun, show, get sim() { return sim; }, view, begin, finish, onEvent, goOn, get mode() { return mode; }, set mode(v) { mode = v; }, hud };
 show('home');
