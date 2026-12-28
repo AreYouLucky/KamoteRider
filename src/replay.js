@@ -21,7 +21,7 @@ export class Replay {
       this.sim = new Sim(...this.args);
       this.k = 0;
       let t = 0, i = this.log.length;
-      while (i > 0 && t < BEFORE) t += this.log[--i][0];
+      while (i > 0 && t < BEFORE && !this.log[i - 1][1].back) t += this.log[--i][0]; // never back past a checkpoint: there lies the crash before this one
       this.from = i;
     }
     const end = performance.now() + ms;
@@ -35,6 +35,7 @@ export class Replay {
   get ready() { return !!this.sim && this.k >= this.from && !this.used; }
 
   play(words) {
+    this.quiet();
     if (this.used) { this.sim = null; this.used = false; }
     this.words = words;
     this.bank = this.after = 0;
@@ -138,9 +139,18 @@ export class Replay {
     if (this.after > 0.7) this.write(this.words[1], w / 2, h * 0.835, w * 0.062, '#f3f5f7', 'center');
     c.globalAlpha = 1;
   }
+  // A recording nobody waits for any more
+  quiet() { const r = this.recorder; this.recorder = null; if (r?.state === 'recording') r.stop(); }
+  // Closed before the crash: the rest of the ride at once, so that it lies there wrecked as it was
+  finish() {
+    if (!this.started || !this.sim) return;
+    const s = this.sim;
+    while (this.k < this.log.length && !s.over) { s.step(...this.log[this.k++]); for (const e of s.events.splice(0)) if (s.over) this.view.handle(e, s); }
+  }
   stop() {
     this.playing = false;
-    if (this.recorder?.state === 'recording') { this.done = false; this.recorder.stop(); }
+    if (this.recorder?.state === 'recording') this.quiet();
+    for (const m of this.view.cine?.hid || []) m.visible = true;
     this.view.film = this.view.cine = null;
     this.view.resize();
   }

@@ -100,13 +100,19 @@ function weakGraphics() {
 }
 
 const SPOT = new THREE.Vector3();
+// How much a picture may cost. From the bottom: phones that struggle, up to a real graphics card.
+// pixels = how many are worked out, shadows = real ones (without: the soft spot under each vehicle stays), edges = blur at the sides, glow = everything on
+const LEVELS = [
+  { pixels: 2.6e5, shadows: false, edges: false }, { pixels: 3.8e5, shadows: false, edges: false }, { pixels: 5.6e5, shadows: false, edges: true },
+  { pixels: 7e5, shadows: true, edges: true }, { pixels: 1.05e6, shadows: true, edges: true }, { pixels: 1.7e6, shadows: true, edges: true }, { pixels: 4e6, shadows: true, edges: false, glow: true },
+];
+const FAST = 1, PHONE = 2, SMALL = 4, STRONG = 6;
 export class View {
   constructor(canvas, touch) {
     this.touch = touch;
     // The glow effect is too slow for phones and for graphics built into the processor.
     const light = touch || weakGraphics();
     this.light = light;
-    this.pixels = light ? 1.05e6 : 4e6;
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: light, powerPreference: 'high-performance' });
     this.renderer.debug.checkShaderErrors = import.meta.env.DEV; // asking for errors makes the browser wait
     this.renderer.shadowMap.enabled = true;
@@ -120,7 +126,6 @@ export class View {
     this.city = new City(this.scene, this.renderer, light);
     this.garage = new Garage(this.scene);
     this.bits = new Bits(this.scene);
-    this.bits.rich = light ? 0.55 : 1;
     this.glows = new Sprites(this.scene, 420, 2);
     this.wetGlows = new Sprites(this.scene, 420, -2); // seen through the road, as reflections
     this.rain = new Rain(this.scene, light ? 500 : 1100);
@@ -152,6 +157,7 @@ export class View {
     this.cable = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 3.4, 6), new THREE.MeshBasicMaterial({ color: '#17181a' }));
     this.scene.add(this.cable);
 
+    if (light) this.crowd.body.castShadow = this.crowd.leg.castShadow = false; // a fifth of all triangles, for shadows nobody sees
     this.setGraphics('auto');
     addEventListener('resize', () => this.resize());
   }
@@ -167,6 +173,8 @@ export class View {
   // For the loading screen: build one of every model, then draw them all once, so that no wave starts with a stutter
   *warm() { this.rows = []; for (const [kind, n] of this.garage.kinds()) yield () => { const m = this.garage.take(kind, n); m.visible = false; this.rows.push(m); }; }
   async ready(sim, tell) {
+    // The first piece of every land, so that no new land starts with a stop
+    this.city.prepare(sim.p.d);
     const all = this.rows, show = (m) => { m.visible = true; m.position.set(0, 0, -sim.p.d - 26); };
     this.render(sim, 1 / 60, true); // the street and the rider first
     for (let i = 0; i < all.length; i += 9) {
@@ -175,7 +183,12 @@ export class View {
       for (const m of some) this.garage.give(m);
       tell?.(i / all.length); await new Promise((r) => setTimeout(r));
     }
-    this.rows = null; this.reset();
+    // Everything that is hidden most of the time, once: reflections in the wet road, the twister, rings, beams. Otherwise the first rain stops the game for a moment
+    const hidden = [], cam = this.camera.layers.mask;
+    this.scene.traverse((o) => { if (!o.visible) { hidden.push(o); o.visible = true; } });
+    this.camera.layers.enableAll(); this.renderer.render(this.scene, this.camera); this.camera.layers.mask = cam;
+    for (const o of hidden) o.visible = false;
+    this.rows = null; if (this.mode === 'auto') this.measure(sim); this.reset();
   }
 
   resize() {
@@ -188,47 +201,50 @@ export class View {
     this.camera.aspect = w / h;
   }
 
-  // auto = as good as this device can do smoothly, best = everything on, fast = fewer pixels
+  // auto = as good as this device can do smoothly, best = everything on, fast = as light as possible
   setGraphics(mode) {
     this.mode = mode;
-    this.settled = false;
-    this.before = null;
-    this.slow = 0;
-    const best = mode === 'best' || (mode === 'auto' && !this.light);
-    this.pixels = mode === 'best' ? 5e6 : mode === 'fast' ? 5e5 : this.light ? 1.05e6 : 4e6;
-    if (best && !this.composer) {
+    this.setLevel(mode === 'best' ? STRONG : mode === 'fast' ? FAST : Math.min(this.can ?? 9, this.touch ? PHONE : this.light ? SMALL : STRONG));
+  }
+  setLevel(n) {
+    const L = LEVELS[(this.level = n)];
+    this.pixels = this.mode === 'best' ? 5e6 : L.pixels; this.plain = !L.edges;
+    this.late = this.count = 0;
+    this.city.ahead = n > 1 ? 10 : 8;
+    this.bits.rich = [0.3, 0.36, 0.45, 0.5, 0.55, 0.7, 1][n]; // smoke and sparks
+    // Without shadows the map stays as it is, pushed off the road: everything counts as lit, and nothing has to be built anew
+    this.renderer.shadowMap.autoUpdate = L.shadows; if (!L.shadows) this.city.sun.shadow.matrix.makeTranslation(9, 9, 9);
+    if (L.glow && !this.composer) {
       this.composer = new EffectComposer(this.renderer, new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 }));
       this.composer.addPass(new RenderPass(this.scene, this.camera));
       this.composer.renderTarget1.depthTexture = new THREE.DepthTexture(4, 4); this.composer.renderTarget2.depthTexture = new THREE.DepthTexture(4, 4);
       if (!this.still) this.composer.addPass((this.smear = new MotionBlur(this.camera)));
       this.composer.addPass(new UnrealBloomPass(new THREE.Vector2(4, 4), 0.14, 0.5, 1.4));
       this.composer.addPass(new OutputPass());
-    } else if (!best && this.composer) { this.composer.dispose(); this.composer = null; }
+    } else if (!L.glow && this.composer) { this.composer.dispose(); this.composer = this.smear = null; }
     this.resize();
   }
 
-  // Keep the frame rate: when frames come later than the screen wants them, give up glow, then sharpness, bit by bit.
-  // If fewer pixels do not make it faster, something else is slow: then the sharpness comes back and stays.
+  // On the loading screen: draw a few pictures, wait for the graphics chip each time, and go down until there is room to spare
+  measure(sim) {
+    const gl = this.renderer.getContext(), one = new Uint8Array(4), draw = () => { const t = performance.now(); this.render(sim, 1 / 240, true); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, one); return performance.now() - t; };
+    this.took = [];
+    for (;;) {
+      draw(); draw();
+      const ms = [0, 0, 0, 0, 0].map(draw).sort((a, b) => a - b)[2];
+      this.took.push([this.level, +ms.toFixed(1)]);
+      if (ms < 14.2 || this.level <= (this.touch ? 1 : 0)) break; // 16.7 is the limit for 60 pictures a second
+      this.setLevel(this.level - 1);
+    }
+    this.can = this.level;
+  }
+
+  // While riding: too many late pictures, and it goes down one step. Up again only between two rides, after a long smooth one (reset).
   watchSpeed(dt) {
     if (this.mode !== 'auto' || dt > 0.09) return;
-    if (this.settled) { // judged on one bad moment? Look again after a while, a few times
-      if (dt < 1 / 50) this.late = Math.max(0, (this.late || 0) - 2); else if ((this.late = (this.late || 0) + 1) > 300 && (this.looks = (this.looks || 0) + 1) < 4) { this.settled = false; this.late = this.slow = this.sum = 0; this.before = null; }
-      return;
-    }
-    this.sum = (this.sum || 0) + dt;
-    if (++this.slow < 45) return;
-    const took = this.sum / this.slow, before = this.before;
-    this.slow = this.sum = this.before = 0;
-    const none = before && took > before.took * 0.94; // no gain. One measurement can be wrong, so go down once more before believing it
-    if (none && before.again) { this.pixels = before.pixels; this.settled = true; }
-    else if (took < 1 / 55) return;
-    else if (this.composer) { this.composer.dispose(); this.composer = null; }
-    else if (this.pixels <= 3.6e5) { this.plain = true; return; } // the last thing to go: blur at the edges
-    else {
-      this.before = none ? { ...before, again: true } : { took, pixels: this.pixels };
-      this.pixels = Math.max(3.6e5, Math.min(this.pixels, stage.W * stage.H * this.ratio ** 2) * 0.72);
-    }
-    this.resize();
+    this.count++; if (dt > 1 / 48) this.late++;
+    if (this.count < 90) return;
+    if (this.late > 27 && this.level) { this.can = this.level - 1; if (this.tried) this.top = this.can; this.smooth = 0; this.setLevel(this.can); } else { this.smooth = this.late < 4 ? (this.smooth || 0) + 1 : 0; this.count = this.late = 0; }
   }
 
   // The bike and rider as they come out of the garage
@@ -264,6 +280,7 @@ export class View {
   }
 
   reset() {
+    if (this.mode === 'auto' && this.smooth > 25 && this.level < Math.min(this.top ?? 9, this.touch ? 3 : this.light ? SMALL : STRONG)) { this.smooth = 0; this.tried = true; this.can = this.level + 1; this.setLevel(this.can); }
     this.setMount(null);
     for (const e of this.models.values()) this.garage.give(e.m);
     this.models.clear();
@@ -304,6 +321,7 @@ export class View {
     else if (e.type === 'swirl') { this.shake = Math.max(this.shake, 0.5); for (let i = 0; i < 22; i++) this.bits.add(p.x + (Math.random() - 0.5) * 3, Math.random() * 3, -p.d + (Math.random() - 0.5) * 3, (Math.random() - 0.5) * 14, 3 + Math.random() * 8, -p.v, 1, 0.9, DUST, DUST, 1, 1, 2, 0.6); }
     else if (e.type === 'flat') { this.jolt = 0.8; this.bits.sparks(p.x, 0.15, -p.d, 20, -p.v * 0.6); for (let i = 0; i < 5; i++) this.bits.smoke(p.x, 0.2, -p.d + 0.5, -p.v * 0.7, 0.6, 0.6, 0); }
     else if (e.type === 'crash') this.bits.sparks(e.x, 0.8, -e.d, 14, -p.v * 0.5);
+    else if (e.type === 'fuel') this.bits.sparks(e.x, 1, -e.d, 14, -p.v * 0.8);
     else if (e.type === 'hit') { this.shake = Math.max(this.shake, 0.25 + e.damage / 70); this.jolt = Math.min(1.1, 0.5 + e.damage / 45); this.bits.sparks(p.x, 0.7, -p.d, 16, -p.v * 0.7); }
     else if (e.type === 'bump') { this.shake = Math.max(this.shake, 0.15 + e.power * 0.3); this.jolt = Math.max(this.jolt || 0, 0.35 + e.power * 0.4); this.bits.sparks(e.x, 0.7, -e.d, 8 + e.power * 10, -p.v * 0.7); }
     else if (e.type === 'bullet') this.bits.sparks(e.x, 0.2, -e.d, 7, 0);
@@ -715,9 +733,10 @@ export class View {
 
     const z = this.fall ? this.fall.z : -p.d;
     this.time += dt;
+    this.city.idle = !playing && !this.fall;
     this.city.update(-z, sim.chase, this.time, sim.road);
     this.moveCamera(p, z, dt, playing);
-    this.camera.layers[this.city.wet.value > 0.1 ? 'enable' : 'disable'](REFLECTION);
+    this.camera.layers[this.city.wet.value > 0.1 && this.level > 1 ? 'enable' : 'disable'](REFLECTION);
     const scale = this.renderer.domElement.height / (2 * Math.tan(this.camera.fov * Math.PI / 360)), haze = this.scene.fog.density;
     this.bits.sprites.mat.uniforms.near.value = this.inside ? 3 : this.camera.position.z - z;
     this.bits.day = 1.15 - this.city.night * 0.75;
@@ -745,7 +764,7 @@ export class View {
     else {
       this.renderer.render(this.scene, this.camera);
       this.haste = (this.haste || 0) + ((rush.value ? Math.min(1.1, Math.max(0, p.v - 13) / 32) + (p.boosting ? 0.45 : 0) : 0) - (this.haste || 0)) * Math.min(1, dt * 6);
-      if (rush.value && !this.plain && this.mode !== 'fast') {
+      if (rush.value && !this.plain) {
         const e = (this.edges ||= new EdgeBlur()), w = e.u.who.value;
         if (this.inside) w.set(0.5, -0.05, 0.95, 0.68);
         else { const low = SPOT.set(p.x, p.y, z).project(this.camera), x = low.x / 2 + 0.5, y0 = low.y / 2 + 0.5, y1 = SPOT.set(p.x, p.y + 1.9, z).project(this.camera).y / 2 + 0.5, h = (y1 - y0) / 2; w.set(x, y0 + h, h * 1.15 / this.camera.aspect, h * 1.3); }
@@ -864,10 +883,25 @@ export class View {
       // The replay: from behind at first, then low and close beside the rider
       const c = this.cine, at = this.fall ? this.rider.at || { x: this.fall.x, y: 1, z: this.fall.z } : { x: p.x, y: p.y + 1, z }, S = (c.at ||= { ...at }), q = this.fall ? Math.min(1, dt * 9) : 1;
       S.x += (at.x - S.x) * q; S.y += (at.y - S.y) * Math.min(1, dt * 9); S.z += (at.z - S.z) * q;
-      const a = c.side * (0.35 + c.a * 0.6 + c.near * 0.65), R = 7.2 - c.near * 2.2;
-      this.camera.position.set(THREE.MathUtils.clamp(S.x + Math.sin(a) * R, -8.5, 8.5) + r() * 0.4, Math.max(0.6, 2.5 - c.near * 1.2 + S.y * 0.3) + r() * 0.4, S.z + Math.cos(a) * R);
+      const a = c.side * Math.min(1.45, 0.35 + c.a * 0.6 + c.near * 0.65), R = 7.4 - c.near * 1.6;
+      const cx = THREE.MathUtils.clamp(S.x + Math.sin(a) * R, -6.4, 6.4), cz = S.z + Math.sqrt(Math.max(4, R * R - (cx - S.x) ** 2)) * (Math.cos(a) < -0.2 ? -1 : 1); // over the road, where no posts stand, and always as far away
+      // Whatever stands between the camera and the rider is left out for as long as it is in the way. Close to the rider: look over it.
+      let high = 0; const lx = S.x - cx, lz = S.z - cz, L2 = lx * lx + lz * lz;
+      for (const m of c.hid || []) m.visible = true;
+      c.hid = [];
+      for (const { m } of this.models.values()) {
+        const key = m.userData.key || '', half = /bus|truck|tank/.test(key) ? 5 : /^(moto|rider|person|rival)/.test(key) ? 0.9 : 2.3;
+        let block = false;
+        for (let k = -1; k <= 1 && m.visible; k++) {
+          const mx = m.position.x - cx, mz = m.position.z + k * half - cz, f = (mx * lx + mz * lz) / L2, off = Math.hypot(mx - lx * f, mz - lz * f);
+          if (mx * mx + mz * mz < 10 || (f > 0 && f < 0.66 && off < 1.9)) block = true; else if (f > 0 && f < 0.88 && off < 1.9) high = 1;
+        }
+        if (block) { m.visible = false; c.hid.push(m); }
+      }
+      c.high = (c.high ?? high) + (high - (c.high ?? high)) * Math.min(1, dt * 7);
+      this.camera.position.set(cx + r() * 0.4, Math.max(0.6, 2.5 - c.near * 1.2 + S.y * 0.3) + c.high * 2.6 + r() * 0.4, cz);
       this.camera.fov = 58 - c.near * 6;
-      this.camera.lookAt(S.x, S.y * 0.7 + 0.35, S.z - (1 - c.near) * 3);
+      this.camera.lookAt(S.x, S.y * 0.7 + 0.35, S.z - (1 - c.near) * 0.6); // the rider stays in the middle of the narrow picture
     } else if (!playing && !this.fall) {
       // Behind the start card: a slow look at the bike waiting at the light
       const a = 0.55 + Math.sin(performance.now() / 5000) * 0.18 + (this.shop ? 0 : this.spin || 0);

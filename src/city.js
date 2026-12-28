@@ -582,7 +582,7 @@ export class City {
     const makers = { highway: openPiece, sea: seaPiece, mountain: mountainPiece, base: basePiece, ...PLACES, ...COUNTRIES, ...DIMENSIONS, ...OCEAN };
     this.kit = (zone, n) => { const list = (this.kits[zone] ||= []); return (list[n] ||= this.make(makers[zone], n + 1)); };
     this.plans = LANDS.flatMap((zone) => Array.from({ length: SORTS }, (_, n) => () => this.kit(zone, n)));
-    this.tick = 0;
+    this.tick = 0; this.ahead = AHEAD; // pieces of road to be seen
     this.pool = [];
     this.live = new Map();
     this.wet = { value: 0 };
@@ -657,12 +657,25 @@ export class City {
     return mid === FIRST_LIGHT;
   }
 
+  // Draw a new piece once, out of sight: the graphics chip gets it now and not in the middle of a ride
+  trying(piece) {
+    if (!piece) return;
+    this.trial = piece.clone(); this.trial.position.set(0, -400, this.floor.position.z); this.trial.traverse((o) => { o.frustumCulled = false; o.castShadow = false; });
+    this.scene.add(this.trial);
+  }
+
+  // The first stretch of a ride, before it starts
+  prepare(d) { const first = Math.floor((d - 30) / PIECE); for (let i = first; i <= first + this.ahead + 4; i++) { const [zone, n] = this.kindOf(i).split(':'); if (n) this.kit(zone, +n); } }
+
   update(d, chase, time, road) {
-    if (this.plans.length && (chase < 0 ? d < 1 || this.tick++ % 3 === 0 : this.tick++ % 6 === 0)) this.plans.shift()();
     const first = Math.floor((d - 30) / PIECE);
-    if (this.from !== firstLand()) { this.from = firstLand(); for (const [i, piece] of this.live) { piece.visible = false; this.pool.push(piece); this.live.delete(i); } } // the ride starts in another country
-    for (const [i, piece] of this.live) if (i < first || i > first + AHEAD) { piece.visible = false; this.pool.push(piece); this.live.delete(i); }
-    for (let i = first; i <= first + AHEAD; i++) {
+    // In the menu: one after the other. During a ride only what the road needs soon, far enough ahead and with a pause in between
+    if (this.trial) { this.scene.remove(this.trial); this.trial = null; }
+    if (this.idle) this.trying(this.plans.shift()?.());
+    else if (this.tick++ % 30 === 0) for (let i = first; i < first + this.ahead + 14; i++) { const [zone, n] = this.kindOf(i).split(':'); if (n && !this.kits[zone]?.[+n]) { this.kit(zone, +n); break; } }
+    if (this.from !== firstLand()) { this.from = firstLand(); for (const [i, piece] of this.live) { this.scene.remove(piece); this.pool.push(piece); this.live.delete(i); } } // the ride starts in another country
+    for (const [i, piece] of this.live) if (i < first || i > first + this.ahead) { this.scene.remove(piece); this.pool.push(piece); this.live.delete(i); }
+    for (let i = first; i <= first + this.ahead; i++) {
       if (this.live.has(i)) continue;
       const key = this.kindOf(i);
       const at = this.pool.findIndex((p) => p.userData.key === key);
@@ -671,12 +684,11 @@ export class City {
       else {
         const [zone, n] = key.split(':'), src = key === 'x' ? this.cross : n ? this.kit(zone, +n) : this.street[+key];
         piece = src.clone();
-        piece.traverse((o) => { o.frustumCulled = false; }); // the bend may bring it into view
+        piece.traverse((o) => { o.frustumCulled = false; o.updateMatrix(); o.matrixAutoUpdate = false; }); // the bend may bring it into view. Nothing in it ever moves
         piece.userData = { key, lamps: src.userData.lamps };
-        this.scene.add(piece);
       }
-      piece.visible = true;
-      piece.position.z = -(i * PIECE + PIECE / 2);
+      this.scene.add(piece);
+      piece.position.z = -(i * PIECE + PIECE / 2); piece.updateMatrix(); piece.updateMatrixWorld(true);
       this.live.set(i, piece);
     }
     for (const [i, piece] of this.live) piece.children.find((o) => o.name === 'near').visible = i * PIECE - d < 60;

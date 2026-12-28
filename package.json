@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "test": "node test/garage.mjs && node test/missions.mjs && node test/aim.mjs && node test/solid.mjs && node test/worlds.mjs && node test/stunts.mjs && node test/legs.mjs && node test/voices.mjs && node test/bot.mjs"
+    "build:one": "vite build --mode one",
+    "test": "node test/garage.mjs && node test/missions.mjs && node test/aim.mjs && node test/solid.mjs && node test/worlds.mjs && node test/stunts.mjs && node test/legs.mjs && node test/drive.mjs && node test/replay.mjs && node test/voices.mjs && node test/bot.mjs"
   },
   "dependencies": {
     "@fontsource-variable/archivo": "^6.0.1",

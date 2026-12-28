@@ -2,10 +2,10 @@
 // Close up they have their own textures. Far away, in shadows and in the wet road, a simple version stands in,
 // made of the same kind of coloured corners as everything else (see shape.js).
 import * as THREE from 'three';
-import PACK from './pack.js';
 import { rimmed } from './look.js';
 
-const text = atob(PACK), z = new Uint8Array(text.length);
+const text = atob((await import('./pack.js')).default), // a file of its own on the website, so that the loading screen is there first
+  z = new Uint8Array(text.length);
 for (let i = 0; i < z.length; i++) z[i] = text.charCodeAt(i);
 const raw = new Uint8Array(await new Response(new Blob([z]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
 const headLength = new DataView(raw.buffer).getUint32(0, true), start = 4 + headLength;

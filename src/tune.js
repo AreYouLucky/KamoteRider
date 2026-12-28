@@ -1,5 +1,6 @@
+import { bytes, rest } from './bytes.js';
 // The music of a ride: three loops in the same tempo. All of them run together, bar on bar, and only their loudness changes with the danger.
-import { MUSIC } from './music.js';
+let MUSIC = {}; // music.js comes in the background. Until then audio.js plays its drums
 
 const BEAT = 60 / 160, LOUD = { chase: 1.0, hot: 1.08, boss: 1.12 };
 // How dangerous it is: a boss, a lot of police, or an ordinary chase
@@ -9,11 +10,12 @@ export class Tune {
   constructor() { this.on = true; this.buffers = {}; }
   // 32 kHz is plenty under engines and sirens, and takes a quarter less memory
   async unpack() {
+    ({ MUSIC } = await import('./music.js'));
     const A = window.OfflineAudioContext || window.webkitOfflineAudioContext; if (!A) return;
     const c = new A(2, 1, 32000);
-    for (const k of Object.keys(MUSIC)) try { this.buffers[k] = await c.decodeAudioData(Uint8Array.from(atob(MUSIC[k].data), (q) => q.charCodeAt(0)).buffer); MUSIC[k].data = ''; } catch { /* the drums made in audio.js play instead */ }
+    for (const k of Object.keys(MUSIC)) try { await rest(1500); this.buffers[k] = await c.decodeAudioData(bytes(MUSIC[k].data).buffer); MUSIC[k].data = ''; } catch { /* the drums made in audio.js play instead */ }
   }
-  get ready() { return Object.keys(MUSIC).every((k) => this.buffers[k]); }
+  get ready() { const all = Object.keys(MUSIC); return all.length > 0 && all.every((k) => this.buffers[k]); }
   wire(c, to) {
     this.ctx = c; this.bus = c.createGain(); this.bus.gain.value = 0;
     this.dull = c.createBiquadFilter(); this.dull.type = 'lowpass'; this.dull.frequency.value = 18000; this.dull.Q.value = 0.5;

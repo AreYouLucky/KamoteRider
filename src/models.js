@@ -443,6 +443,14 @@ const wrench = () => {
   s.lamps.push({ x: 0, y: 0, z: 0, color: new THREE.Color('#3cffb0'), size: 2.4 });
   return s.as('paint').box(0.9, 0.62, 0.42, '#0f8f5c', 0, 0, 0).as('chrome').box(0.5, 0.06, 0.06, '#d9dde3', 0, 0.42, 0).lamp(0.12, 0.4, 0.45, '#eafff5', 0, 0, 0, 2).lamp(0.4, 0.12, 0.45, '#eafff5', 0, 0, 0, 2).build(false);
 };
+// A canister, bigger than life and glowing at the edges, so that it is seen in time
+const fuel = () => {
+  const s = new Shape();
+  s.lamps.push({ x: 0, y: 0, z: 0, color: new THREE.Color('#ff8a1f'), size: 2.8 });
+  return s.as('paint').box(0.86, 1.02, 0.4, '#e0401a', 0, 0, 0).box(0.94, 0.08, 0.46, '#a82a0c', 0, 0.36, 0).box(0.94, 0.08, 0.46, '#a82a0c', 0, -0.4, 0)
+    .as('chrome').box(0.5, 0.08, 0.08, '#e6e9ee', -0.06, 0.66, 0).box(0.07, 0.14, 0.08, '#e6e9ee', -0.28, 0.58, 0).box(0.07, 0.14, 0.08, '#e6e9ee', 0.16, 0.58, 0).rod(0.09, 0.26, '#ffc42e', 0.34, 0.6, 0, 0, 0, -0.5, 12)
+    .lamp(0.56, 0.34, 0.44, '#ffd27a', 0, -0.02, 0, 2).build(false);
+};
 const mine = () => new Shape().as('army').rod(0.62, 0.16, '#2a2d22', 0, 0.1, 0, 0, 0, 0, 24).rod(0.42, 0.12, '#3a3e2d', 0, 0.22, 0, 0, 0, 0, 20).lamp(0.24, 0.12, 0.24, '#ff1d12', 0, 0.32, 0, 8, 3).build(false);
 const shell = () => new Shape().lamp(0.3, 0.3, 0.9, '#ffb347', 0, 0, 0, 8, 4).build(false);
 
@@ -501,7 +509,7 @@ const FACTORY = {
   shotgunDrop: [drop('shotgun', '#ff9a3a')], katyushaDrop: [drop('katyusha', '#ff4a3a')], fireworksDrop: [drop('fireworks', '#ff5ad0')], staffDrop: [drop('staff', '#4ae8ff')], raygunDrop: [drop('raygun', '#5cff7a')], haloDrop: [drop('halo', '#ffe9a0')], tridentDrop: [drop('trident', '#ff5210')], candyDrop: [drop('candy', '#ff6ad8')], bangusDrop: [drop('bangus', '#4ac8ff')],
   bigtruck: [bigtruck], mecha: [mecha], barrel: [barrel],
   smgDrop: [drop('smg', '#ffd23f')], bazookaDrop: [drop('bazooka', '#ff7a2a')], rocketDrop: [drop('rocket', '#ff3f3f')], grenadeDrop: [drop('grenade', '#8fe04a')], freezeDrop: [drop('freeze', '#45c4ff')], nukeDrop: [drop('nuke', '#c8ff2a')],
-  missile: [missile], kamote: [kamote], wrench: [wrench], mine: [mine], shell: [shell],
+  missile: [missile], kamote: [kamote], wrench: [wrench], fuel: [fuel], mine: [mine], shell: [shell],
 };
 
 Object.keys(FACTORY_PAINT).forEach((id, n) => { FACTORY[id] = FACTORY_PAINT[id].map((c, i) => () => biker(id, c, n + i)); FACTORY[`${id}Ride`] = FACTORY_PAINT[id].map((c) => () => parked(id, c)); });
@@ -514,7 +522,7 @@ for (const kind in PERK) FACTORY[`perk_${kind}`] = [() => {
   g.add(m, foot); g.userData.lamps = []; return g;
 }];
 FACTORY.tag = [() => { const g = new THREE.Group(), m = new THREE.Mesh(new THREE.ConeGeometry(0.5, 1, 4).rotateX(Math.PI), new THREE.MeshBasicMaterial({ color: '#ffc42e', fog: false })); m.position.y = 3.4; g.add(m); g.userData.lamps = []; return g; }];
-const SIMPLE = new Set([...Object.keys(PERK).map((k) => `perk_${k}`), 'tag', 'cone', 'spikes', 'chicken', 'oil', 'tyre', 'gunship', 'barrel', 'molotov', 'grenade', 'smgDrop', 'bazookaDrop', 'rocketDrop', 'grenadeDrop', 'freezeDrop', 'nukeDrop', 'chopper', 'missile', 'kamote', 'wrench', 'mine', 'shell', 'log', 'ice', 'sand', 'puddle', 'rock', 'ball', 'cracker', 'skyrocket', 'shotgunDrop', 'katyushaDrop', 'fireworksDrop', 'staffDrop', 'gate', 'best', 'raygunDrop', 'haloDrop', 'tridentDrop', 'candyDrop', 'goo', 'lava', 'boost', 'meteor', 'fireball', 'harp', 'gumball', 'haloShot', 'soulfire', 'bangusDrop', 'weed', 'shark', 'fish', 'bangusShot']); // one level of detail is enough
+const SIMPLE = new Set([...Object.keys(PERK).map((k) => `perk_${k}`), 'tag', 'cone', 'spikes', 'chicken', 'oil', 'tyre', 'gunship', 'barrel', 'molotov', 'grenade', 'smgDrop', 'bazookaDrop', 'rocketDrop', 'grenadeDrop', 'freezeDrop', 'nukeDrop', 'chopper', 'missile', 'kamote', 'wrench', 'fuel', 'mine', 'shell', 'log', 'ice', 'sand', 'puddle', 'rock', 'ball', 'cracker', 'skyrocket', 'shotgunDrop', 'katyushaDrop', 'fireworksDrop', 'staffDrop', 'gate', 'best', 'raygunDrop', 'haloDrop', 'tridentDrop', 'candyDrop', 'goo', 'lava', 'boost', 'meteor', 'fireball', 'harp', 'gumball', 'haloShot', 'soulfire', 'bangusDrop', 'weed', 'shark', 'fish', 'bangusShot']); // one level of detail is enough
 
 // Borrow and return models, so nothing is built twice while riding.
 export class Garage {
@@ -538,12 +546,13 @@ export class Garage {
         const p = parts[part];
         if (p) m.userData[part] = Array.isArray(p) ? p.map((o) => m.children[proto.children.indexOf(o)]) : m.children[proto.children.indexOf(p)];
       }
-      this.scene.add(m);
     }
+    this.scene.add(m);
     m.visible = true;
     m.rotation.set(0, 0, 0);
     m.scale.setScalar(1);
     return m;
   }
-  give(m) { m.visible = false; (this.free[m.userData.key] ||= []).push(m); }
+  give(m) { m.visible = false; m.removeFromParent(); // out of the scene: a thousand waiting parts cost time in every picture
+    (this.free[m.userData.key] ||= []).push(m); }
 }

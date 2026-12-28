@@ -2,9 +2,9 @@
 
 A score-based 3D motorcycle game built with three.js. Weave through golden-hour traffic for points, run a red light and survive six police waves: motorcycles, patrol cars, a chopper, tanks, buggies, missiles.
 
-- **Play:** open `dist/index.html` in a browser (double-click). It is one file and works offline.
+- **Play:** run `npm run build:one` and open `dist-one/index.html` in a browser (double-click). It is one file and works offline.
 - **Work on it:** `npm install`, then `npm run dev` and open http://localhost:5199
-- **Rebuild:** `npm run build`
+- **Rebuild:** `npm run build` for the website, `npm run build:one` for the one file
 - **Test the rules:** `npm test` lets five bots of different skill play 30 rounds each and prints how far they get.
 - **Practise a wave:** in dev, add `?wave=4` to the address to start at the tanks (1 to 6). These rides do not count as best score.
 
@@ -52,3 +52,14 @@ Files: `look.js` film colours, haze, light through leaves, `shape.js` modelling 
 Leaderboard: run `supabase/leaderboard.sql` once in the SQL editor of the Supabase project. Copy `.env.example` to `.env` and fill in `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY`; in Vercel set the same two under Environment Variables and deploy again after a change. `src/online.js` reads them. Never put a secret key in the game. Rows can be removed in the table `kamote_scores`.
 
 Music: `src/tune.js` fades between chase, hot (many police) and boss; `LOUD` and `mood` set how loud and when. The tracks are in `voices/music`, and `node voices/music.mjs <scratch folder>` turns them into `src/music.js`.
+
+## Two builds
+
+- `npm run build` makes the website in `dist/`. The menu comes first, the models are a file of their own, and voices and music follow in the background.
+- `npm run build:one` puts everything into one file, `dist-one/index.html`, which opens with a double-click.
+
+## Speed and difficulty
+
+- `src/view.js`, `LEVELS`: seven steps from light to everything on. The loading screen measures the device and picks one. During a ride it only goes down, between rides it may go up again.
+- `src/drive.js`: how long a tank lasts, how often fuel cans come, and how fast a skid in a bend turns into a fall. `test/drive.mjs` checks that both are announced in time and can be avoided.
+- `node test/bot.mjs careless` and `node test/bot.mjs careful` compare a wild rider with a good one.

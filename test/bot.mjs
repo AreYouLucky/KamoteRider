@@ -32,11 +32,22 @@ export function bot(sim, skill) {
   return { x: Math.max(-1, Math.min(1, (best - p.x) * 2)), y: 0, nitro: false };
 }
 // The same rider with all weapons in use, and going for the drops
-function armed(sim, skill, only) {
+export function armed(sim, skill, only) {
   const p = sim.p, i = bot(sim, skill), near = sim.cops.some((c) => Math.abs(c.d - p.d) < 3 && Math.abs(c.x - p.x) < 3);
   const drop = sim.pickups.find((k) => k.item && k.d > p.d && k.d < p.d + 45);
   if (drop && !sim.traffic.some((t) => !t.wrecked && t.d > p.d && t.d < p.d + 40 && Math.abs(t.x - drop.x) < 1.7)) i.x = Math.max(-1, Math.min(1, (drop.x - p.x) * 2));
   return { ...i, fire: true, steal: !only, ...(only ? {} : { kick: near, grenade: sim.cops.length > 1, freeze: p.armor < 40, nuke: sim.cops.length > 2 || p.armor < 50 }) };
+}
+
+// Two people: one holds the gas and the nitro and hardly looks, the other brakes, leans into the bends, kicks in time and fetches fuel
+function careless(sim) { const i = bot(sim, 0.7), b = sim.road.at(sim.p.d); return { ...i, x: b ? i.x * 0.5 : i.x, y: 1, nitro: sim.p.nitro > 0.3 || sim.p.boosting }; }
+export function careful(sim) {
+  const p = sim.p, i = bot(sim, 1.6), b = sim.road.next(p.d), gap = b.from - p.d, safe = b.limit * 1.1 * Math.sqrt(sim.hold), k = sim.kickable, clear = (x) => !sim.traffic.some((t) => !t.wrecked && t.d > p.d - 3 && t.d < p.d + 45 && Math.abs(t.x - x) < t.hw + 0.7);
+  const can = sim.pickups.find((q) => (q.kind === 'fuel' && (p.fuel ?? 1) < 0.65 || q.kind === 'wrench') && q.d > p.d && q.d < p.d + 90);
+  if (can && Math.abs(i.x) < 0.95 && clear(can.x)) i.x = Math.max(-1, Math.min(1, (can.x - p.x) * 2));
+  else if (gap < 0 && Math.abs(p.x + b.side) < 6 && Math.abs(i.x) < 0.5) i.x = b.side * 0.8;
+  const brake = p.v > safe && (p.v * p.v - safe * safe) / (2 * Math.max(1, gap + b.ease * 0.4)) > 8;
+  return { ...i, y: brake ? -1 : 0, kick: !!k && (k.state === 'windup' || k.state === 'ram' || sim.time % 1 < 0.2), fire: p.gun !== 'none' };
 }
 
 const run = (name, play, up = {}, rounds = 30, ride = 'moto') => {
@@ -68,6 +79,8 @@ const profiles = {
     const rows = run('no hands', () => ({ x: 0, y: 0, nitro: false }));
     if (rows[15].time > 90) throw new Error('doing nothing survives too long');
   },
+  careless() { run('careless: full gas and nitro, no braking', careless); },
+  careful() { run('careful: brakes, leans, kicks, fetches fuel', careful); },
   brake() { run('brake only', () => ({ x: 0, y: -1, nitro: false })); },
   wheelie() { run('good bot, always wheelie', (s) => ({ ...bot(s, 1.5), y: 1 })); },
   gunner() { run('late bot, all weapons', (s) => armed(s, 0.8)); },

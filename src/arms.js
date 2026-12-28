@@ -1,5 +1,5 @@
 import { inCity, zoneAt, GROUND, WORLDS } from './lands.js';
-import { Legs } from './legs.js';
+import { Drive } from './drive.js';
 // Everything that shoots, kicks, burns or gets blown up. Sim extends this; no drawing here.
 const ROAD = 8;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -34,7 +34,7 @@ const FLIP = Math.PI * 2;
 // On the left the rider only shoots beside and ahead: nothing further back than this
 const LEFT_BACK = 1.5;
 
-export class Arms extends Legs {
+export class Arms extends Drive {
   arm() {
     Object.assign(this.p, { gun: 'none', ammo: Infinity, grenades: 0, freezes: 0, nukes: 0, fireT: 0, kickT: 0, throwT: 0, aim: null, shotAge: 9, kickAge: 9, kickSide: 1 });
     this.earned = 0; // kicks counted towards the next weapon
@@ -240,6 +240,7 @@ export class Arms extends Legs {
     }
     this.addCombo(chain ? 2 : 1);
     this.award((counter ? 400 : 150) * (chain + 1), chain ? 'DOMINO' : counter ? 'COUNTER KICK' : 'KICK', c.x, c.d);
+    if (counter) p.armor = Math.min(100, p.armor + 5); // good timing keeps you alive
     this.emit('fling', { x: c.x, d: c.d, side, counter, chain });
     this.earn(counter ? 2 : 1);
   }

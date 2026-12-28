@@ -82,7 +82,7 @@ export class EdgeBlur {
         float hash(float n){ return fract(sin(n * 12.9898) * 43758.5453); }
         void main(){ vec2 d = at - mid; float r = length(d * vec2(1., .9)), far = smoothstep(.13, .56, r) * away(at), j = fract(52.98 * fract(dot(gl_FragCoord.xy, vec2(.0671, .00584))));
         if (far < .02) discard;
-        vec4 c = vec4(0.); for (int i = 0; i < 8; i++) { vec2 q = at - d * (float(i) + j) / 8. * .2 * far * much; float k = .02 + away(q); c += vec4(texture2D(pic, q).rgb * k, k); }
+        vec4 c = vec4(0.); for (int i = 0; i < 5; i++) { vec2 q = at - d * (float(i) + j) / 5. * .2 * far * much; float k = .02 + away(q); c += vec4(texture2D(pic, q).rgb * k, k); }
         c.rgb /= c.a;
         // Wind: thin streaks flying outward, only when it goes really fast
         if (wind > .01) { float a = atan(d.y, d.x) * 28., n = floor(a), h = hash(n), run = fract(h * 7. + time * (1.6 + h) - r * 1.1);

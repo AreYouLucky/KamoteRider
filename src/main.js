@@ -1,4 +1,5 @@
 import './style.css';
+import { pack } from './bytes.js';
 import { at, breathe, pace, finish as loaded } from './load.js';
 import './menu.css';
 import { stage, fill, buzz } from './stage.js';
@@ -121,7 +122,7 @@ function begin() {
   missions.begin();
   paid = given = 0; view.farthest = far.get();
   voice.quiet();
-  view.reset();
+  view.reset(); view.city.prepare(sim.p.d);
   input.clear();
   sound.wake();
   fill();
@@ -328,8 +329,8 @@ function finish() {
   const score = Math.floor(sim.score), old = best.get(), s = sim.stats, coins = Shop.earned(sim), record = score > old && !startStage;
   if (!startStage) { garage.earn(coins - given); given = coins; if (record) best.set(score); if (sim.p.d > far.get()) far.set(Math.floor(sim.p.d)); } // practice rides (?wave=) do not count
   $('hud').hidden = true;
-  $('title').textContent = sim.over === 'busted' ? 'Busted' : sim.over ? 'Wrecked' : 'Ride over';
-  $('text').textContent = record && old ? 'New best score!' : sim.over === 'busted' ? 'Too slow with police behind you.' : sim.over ? 'The bike is finished. The police are not.' : 'You went home early.';
+  $('title').textContent = sim.over === 'busted' ? 'Busted' : sim.over === 'empty' ? 'Out of fuel' : sim.over ? 'Wrecked' : 'Ride over';
+  $('text').textContent = record && old ? 'New best score!' : sim.over === 'busted' ? 'Too slow with police behind you.' : sim.over === 'empty' ? 'Look for the orange cans on the lane lines.' : sim.over ? 'The bike is finished. The police are not.' : 'You went home early.';
   $('text').className = record && old ? 'good' : '';
   $('fscore').textContent = num(score);
   $('fcoins').textContent = `+${num(startStage ? 0 : coins + paid)}`;
@@ -446,6 +447,10 @@ function hud() {
   $('ice').style.transform = `scaleX(${sim.frozen / 5})`;
   $('armor').style.transform = `scaleX(${health})`;
   $('armor').classList.toggle('low', health < 0.35);
+  $('fuel').style.transform = `scaleX(${r.stolen ? 1 : p.fuel})`;
+  if (shown.low !== (p.fuel < 0.25 && !r.stolen)) $('fuel').classList.toggle('low', (shown.low = p.fuel < 0.25 && !r.stolen));
+  { const can = shown.low && sim.pickups.find((k) => k.kind === 'fuel' && k.d > p.d), side = can ? can.x - p.x : 0; // where to go, for as long as it is low
+    text('lowfuel', !shown.low ? '' : p.dry ? 'Out of fuel' : !can ? 'Low fuel' : side < -1.2 ? '\u25C0 Fuel' : side > 1.2 ? 'Fuel \u25B6' : 'Fuel ahead'); $('lowfuel').hidden = !shown.low; }
   $('nitro').style.transform = `scaleX(${p.nitro})`;
   $('bust').hidden = p.bust < 0.02;
   $('bustbar').style.transform = `scaleX(${p.bust})`;
@@ -504,6 +509,7 @@ function frame(now) {
   if (++tick % skip) return;
   const real = Math.min(0.1, (now - last) / 1000);
   last = now;
+  pack.riding = mode === 'ride' || mode === 'replay';
   if (mode === 'ride') {
     bank += real;
     const i = input.read();
@@ -532,7 +538,7 @@ function frame(now) {
 }
 
 // The crash once more, and the video of it
-let files = window.claude ? null : { save: async ({ filename, data }) => { const a = make('a', { href: URL.createObjectURL(data), download: filename }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 9000); } };
+let files = window.claude ? null : { save: async ({ filename, data }) => { const a = make('a', { href: URL.createObjectURL(data), download: filename }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 9000); } };
 window.claude?.use?.('downloads').then((d) => { files = d; }).catch(() => {});
 function rerun() {
   if (!sim.over) return;
@@ -543,11 +549,11 @@ function rerun() {
   $('save').hidden = true;
   $('saved').textContent = 'Recording';
   show('replay');
-  replay.play([sim.over === 'busted' ? 'Busted' : 'Wrecked', `Score ${num(sim.score)}`]);
+  replay.play([sim.over === 'busted' ? 'Busted' : sim.over === 'empty' ? 'Out of fuel' : 'Wrecked', `Score ${num(sim.score)}`]);
 }
 replay.onvideo = () => { const ok = files && replay.video; $('save').hidden = !ok; $('saved').textContent = ok ? 'Your video is ready' : ''; if (ok) $('save').focus({ preventScroll: true }); };
 function unplay() {
-  if (replay.started) sim = replay.sim; // the wreck that is on the road now
+  if (replay.started) { replay.finish(); if (replay.sim.over) sim = replay.sim; } // the wreck that is on the road now
   replay.stop();
   view.eyes = eyes;
   mode = 'end';
@@ -620,7 +626,7 @@ try { if (localStorage.getItem('kamote-rider-buzz') === 'off') shaky(false); } c
 $('buzz').addEventListener('click', () => { shaky(!buzz.on); buzz.play(80, 3); });
 addEventListener('keydown', (e) => {
   if (e.repeat) return;
-  if (e.code === 'KeyP' || e.code === 'Escape') { if (mode === 'replay') unplay(); else if (!menu.hidden && ['garage', 'how', 'settings', 'jobs'].includes(menu.dataset.screen)) show('back'); else pause(mode === 'ride'); }
+  if (e.code === 'KeyP' || e.code === 'Escape') { if (mode === 'replay') unplay(); else if (!menu.hidden && ['garage', 'how', 'settings', 'jobs', 'board'].includes(menu.dataset.screen)) show('back'); else pause(mode === 'ride'); }
   if (e.code === 'KeyM') toggleMute();
   if ((e.code === 'Enter' || e.code === 'KeyR') && mode === 'end' && endT > 0) { e.preventDefault(); quick(); return; }
   if (e.code === 'KeyC') setView(!eyes);
@@ -634,7 +640,9 @@ show('home');
 // Everything a ride needs is built, sent to the graphics chip and unpacked now, behind the loading screen
 const models = [...view.warm()];
 for (const [i, make] of models.entries()) { make(); at(0.4 + 0.35 * i / models.length); await pace(); }
-await Promise.all([sound.unpack((f) => at(0.75 + 0.1 * f)), sound.tune.unpack(), breathe()]);
+await breathe();
 await view.ready(sim, (f) => at(0.85 + 0.14 * f));
 requestAnimationFrame(frame);
 requestAnimationFrame(() => requestAnimationFrame(loaded));
+// Voices, noises and music follow while the menu is already there: a third of the whole game
+setTimeout(async () => { for (const part of [sound.tune, sound]) for (let i = 0; i < 2; i++) try { await part.unpack(); break; } catch { await new Promise((r) => setTimeout(r, 3000)); } /* no connection: once more, then without */ }, 300);

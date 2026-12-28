@@ -13,12 +13,12 @@ export const FIRST_LIGHT = 180; // this must sit in the middle of 40 m street pi
 
 // Tuning: when each wave joins, in seconds after the first red light.
 export const STAGES = [
-  { at: 0, name: 'Motorcycle cops', tip: 'They follow you. Do not slow down.', speed: 30, moto: 1, car: 0, buggy: 0 },
-  { at: 30, name: 'Patrol cars', tip: 'Kick them when they flash', speed: 33, moto: 2, car: 1, buggy: 0 },
-  { at: 65, name: 'Police chopper', tip: 'Get out of the red dots', speed: 35, moto: 2, car: 1, buggy: 0 },
-  { at: 105, name: 'Tanks', tip: 'Leave the red circle before the shell lands', speed: 37, moto: 2, car: 2, buggy: 0 },
-  { at: 145, name: 'Attack buggies', tip: 'They pass you and drop mines', speed: 39, moto: 3, car: 2, buggy: 1 },
-  { at: 185, name: 'Missiles', tip: 'Swerve when the circle locks', speed: 41, moto: 3, car: 2, buggy: 1 },
+  { at: 0, name: 'Motorcycle cops', tip: 'They follow you. Do not slow down.', speed: 30, moto: 2, car: 0, buggy: 0 },
+  { at: 30, name: 'Patrol cars', tip: 'Kick them when they flash', speed: 33, moto: 3, car: 1, buggy: 0 },
+  { at: 65, name: 'Police chopper', tip: 'Get out of the red dots', speed: 35, moto: 3, car: 2, buggy: 0 },
+  { at: 105, name: 'Tanks', tip: 'Leave the red circle before the shell lands', speed: 37, moto: 4, car: 2, buggy: 0 },
+  { at: 145, name: 'Attack buggies', tip: 'They pass you and drop mines', speed: 39, moto: 4, car: 3, buggy: 1 },
+  { at: 185, name: 'Missiles', tip: 'Swerve when the circle locks', speed: 41, moto: 5, car: 3, buggy: 1 },
 ];
 
 export const TRAFFIC = {
@@ -31,9 +31,9 @@ for (const k of BIKERS) TRAFFIC[k] = { hw: RIDES[k].hw, hl: RIDES[k].hl };
 const TRAFFIC_BAG = ['sedan', 'sedan', 'taxi', 'jeepney', 'jeepney', 'tricycle', 'tricycle', 'truck', 'bus', 'bike', 'bike', 'bike'];
 const COPS = {
   // bike: on two wheels, civil: not the police
-  moto: { hw: 0.4, hl: 1.1, adv: 18, dmg: 13, skill: 0.72, points: 300, hp: 2, bike: true },
-  car: { hw: 1, hl: 2.3, adv: 16, dmg: 19, skill: 0.5, points: 500, hp: 4 },
-  buggy: { hw: 1.1, hl: 1.9, adv: 17, dmg: 16, skill: 0.75, points: 700, hp: 4 },
+  moto: { hw: 0.4, hl: 1.1, adv: 18, dmg: 17, skill: 0.72, points: 300, hp: 2, bike: true },
+  car: { hw: 1, hl: 2.3, adv: 16, dmg: 25, skill: 0.5, points: 500, hp: 4 },
+  buggy: { hw: 1.1, hl: 1.9, adv: 17, dmg: 20, skill: 0.75, points: 700, hp: 4 },
   mob: { hw: 1, hl: 2.4, adv: 16, dmg: 12, skill: 0.8, points: 800, hp: 5, civil: true }, // angry people on a cab, with molotovs
   swat: { hw: 1.1, hl: 2.7, adv: 17, dmg: 16, skill: 0.9, points: 1000, hp: 8 }, // drives ahead and rolls out spikes
   rival: { hw: 0.4, hl: 1.1, adv: 16, dmg: 6, skill: 0.8, points: 350, hp: 2, bike: true, civil: true }, // another gang: they kick
@@ -151,18 +151,19 @@ export class Sim extends Trouble {
     const up = this.up, cruise = (1 + this.flow * 0.17) * (this.stage ? STAGES[this.stage - 1].speed : 28) * (1 + up.engine * 0.04) * this.ride.speed * p.slow;
     let target = cruise * (input.y > 0 ? 1.18 : 1);
     if (input.y < 0) target = 12;
-    p.boosting = !!input.nitro && p.nitro > 0.02;
+    if (p.dry) target = 0; // rolling out
+    p.boosting = !!input.nitro && p.nitro > 0.02 && !p.dry;
     if (p.boosting) { target = cruise + 18; if (!p.mad) p.nitro = Math.max(0, p.nitro - dt * 0.28 / (1 + this.has('nitro') * 0.6) * (1 - up.nitro * 0.17) / this.ride.nitro); }
     // Bends: without gas the bike slows down by itself, but only just enough for somebody who also steers
     const hold = this.hold, next = this.road.next(p.d);
     if (!(input.y > 0) && !p.boosting) target = Math.min(target, Math.sqrt((next.limit * 1.1) ** 2 * hold + 17 * Math.max(0, next.from + next.ease * 0.4 - p.d)));
-    p.v += clamp(target - p.v, (input.y < 0 ? -26 : -10) * dt, (p.boosting ? 30 : 11 + up.engine * 3) * this.ride.accel * dt);
+    p.v += clamp(target - p.v, (input.y < 0 ? -26 : p.dry ? -4 : -10) * dt, (p.boosting ? 30 : 11 + up.engine * 3) * this.ride.accel * dt);
     p.vx += (clamp(input.x, -1, 1) * (8.5 + p.v * 0.09) * (1 + up.tires * 0.08) * this.ride.turn - p.vx) * Math.min(1, dt * (9 + up.tires * 2) * p.grip);
     // Wheelie: hold faster at speed. It pays every second, but the bike turns less.
     // After 4 seconds the front wheel drops and needs a rest, so holding the key forever is no plan.
     p.wheelRest = Math.max(0, p.wheelRest - dt);
     if (p.wheelT > 4) p.wheelRest = 3;
-    const rise = input.y > 0 && p.v > 22 && p.inv <= 0 && !p.wheelRest && !p.y && Math.abs(p.load) < 0.3; // not while banking
+    const rise = input.y > 0 && !p.dry && p.v > 22 && p.inv <= 0 && !p.wheelRest && !p.y && Math.abs(p.load) < 0.3; // not while banking
     p.wheel = clamp(p.wheel + (rise ? dt * 1.8 : -dt * (Math.abs(p.load) < 0.3 ? 3 : 6)), 0, 1);
     if (p.wheel > 0.6) {
       p.wheelT += dt;
@@ -189,10 +190,11 @@ export class Sim extends Trouble {
       if (k * p.x < 0 && pull > 0.45 && input.x * p.x > 0.3) { p.grind = 1; p.v = Math.max(9, p.v - 13 * dt); } // steered into the outside rail
     }
     this.stepBank(dt, much);
+    this.stepDrive(dt, input);
     p.d += p.v * dt / Math.max(0.65, 1 - k * p.x); // the inside line is shorter
     p.inv = Math.max(0, p.inv - dt);
     p.calm += dt; // the bike slowly recovers while nothing hits it
-    if (p.calm > 3) p.armor = Math.min(100, p.armor + dt * (1.4 + this.has('fix') * 1.3));
+    if (p.calm > 3) p.armor = Math.min(100, p.armor + dt * (1 + this.has('fix') * 1.3));
     this.stats.topSpeed = Math.max(this.stats.topSpeed, p.v);
     this.oncoming = p.x < -0.4 && !this.oneway;
     this.score += p.v * dt * 0.5 * this.mult * (this.oncoming ? 2 : 1);
@@ -223,7 +225,7 @@ export class Sim extends Trouble {
       if (good && p.bank > 0.6) {
         const line = p.inner > 3.4 && p.hot < 0.45;
         this.addCombo(line ? 2 : 1);
-        if (line) { p.nitro = Math.min(1, p.nitro + 0.12); this.stats.apex = (this.stats.apex || 0) + 1; }
+        if (line) { p.nitro = Math.min(1, p.nitro + 0.12); this.stats.apex = (this.stats.apex || 0) + 1; p.armor = Math.min(100, p.armor + 4); }
         this.award(Math.round(p.bank * 12) * 10 + (line ? 300 : 0), line ? 'PERFECT BANKING' : 'BANKING', p.x, p.d + 6);
         this.emit('bank', { line });
       }
@@ -245,7 +247,7 @@ export class Sim extends Trouble {
       this.emit('hit', { damage: damage * 0.5, source });
       return true;
     }
-    p.armor = Math.max(0, p.armor - damage * (1.12 + this.hard * 0.45 + Math.max(0, this.chase - 220) / 500) * (1 - this.up.head * 0.1) * this.ride.hurt);
+    p.armor = Math.max(0, p.armor - damage * (1.35 + this.hard * 0.45 + Math.max(0, this.chase - 220) / 500) * (1 - this.up.head * 0.1) * this.ride.hurt * (this.stage < 2 ? 0.75 : 1)); // the first wave is for learning
     this.combo = this.has('combo') ? this.combo >> 1 : 0;
     p.nitro = Math.max(0, p.nitro - 0.12);
     this.emit('hit', { damage, source });
@@ -418,9 +420,9 @@ export class Sim extends Trouble {
         t.touched = true;
         if (how === 'side') {
           this.aside(t);
-          if (this.hit(5, 'scrape', 0.7)) { p.vx = -Math.sign(dx) * 5; p.v *= 0.86; } else this.bump((t.x + p.x) / 2, p.d, 0.4);
+          if (this.hit(8, 'scrape', 0.7)) { p.vx = -Math.sign(dx) * 5; p.v *= 0.86; } else this.bump((t.x + p.x) / 2, p.d, 0.4);
         } else {
-          if (this.hit(RIDES[t.kind] ? 14 : 24, RIDES[t.kind] ? 'motorcycle' : t.kind, 1.7)) p.v *= this.ride.ram ? 0.7 : 0.45;
+          if (this.hit(RIDES[t.kind] ? 20 : 34, RIDES[t.kind] ? 'motorcycle' : t.kind, 1.7)) p.v *= this.ride.ram ? 0.7 : 0.45;
           else { p.v *= 0.75; this.bump(t.x, t.d, 1); }
           this.wreckTraffic(t, (dx >= 0 ? 1 : -1) * 6);
           t.v = p.v + 9;
@@ -472,9 +474,9 @@ export class Sim extends Trouble {
   // Police mostly follow. They hang back in line behind the rider, close in when the rider slows down or has just been hit,
   // and one after the other, later two at a time, they come alongside to ram. That is the moment to kick.
   stepCops(dt) {
-    const p = this.p, slow = p.v < 17, turn = this.cops.filter((c) => !c.flung && ['close', 'windup', 'ram'].includes(c.state)).length >= (this.stage > 3 || this.leg === 'swarm' ? 2 : 1);
+    const p = this.p, slow = p.v < 17, turn = this.cops.filter((c) => !c.flung && ['close', 'windup', 'ram'].includes(c.state)).length >= (this.stage > 1 || this.leg === 'swarm' ? 2 : 1), aiming = this.cops.some((c) => !c.dead && !c.flung && (c.state === 'windup' || c.state === 'ram')); // two come close, but only one at a time strikes
     this.truce = Math.max(0, (this.truce ?? 1.5) - dt * (1 + Math.max(0, this.stars - 2) * 0.15));
-    let line = 0, busy = turn, pack = 0;
+    let line = 0, busy = turn, pack = 0, struck = aiming;
     const boxed = this.cops.some((c) => c.state === 'front');
     for (const c of [...this.cops]) {
       if (c.dead) continue;
@@ -519,7 +521,7 @@ export class Sim extends Trouble {
         }
       } else if (c.state === 'close') {
         if (rel < -40) { c.state = 'chase'; c.t = 3; }
-        else if (Math.abs(rel) < 2.4 && (c.t -= dt) <= 0) { c.state = 'windup'; c.t = 0.72 - Math.min(0.22, this.hard * 0.22); this.emit('windup', { kind: c.kind }); }
+        else if (Math.abs(rel) < 2.4 && (c.t -= dt) <= 0 && !struck) { struck = true; c.state = 'windup'; c.t = 0.72 - Math.min(0.22, this.hard * 0.22); this.emit('windup', { kind: c.kind }); }
       } else if (c.state === 'windup') {
         if ((c.t -= dt) <= 0) { c.state = 'ram'; c.t = 0.75; c.ramDir = Math.sign(p.x - c.x) || 1; }
       } else if (c.state === 'ram') {
@@ -782,7 +784,8 @@ export class Sim extends Trouble {
           p.nitro = Math.min(1, p.nitro + 0.05);
           this.score += 50 * this.mult;
           this.emit('kamote', { x: k.x, d: k.d });
-        } else {
+        } else if (k.kind === 'fuel') this.refuel(0.4, k.x, k.d);
+        else {
           p.armor = Math.min(100, p.armor + 35);
           this.emit('repair');
         }
@@ -795,6 +798,7 @@ export class Sim extends Trouble {
     const p = this.p;
     const close = this.cops.some((c) => !c.civil && Math.abs(c.d - p.d) < 12);
     p.bust = clamp(p.bust + (close && p.v < 15 ? dt / 2.4 : -dt / 1.5), 0, 1);
-    if (p.bust >= 1) { this.over = 'busted'; this.emit('over', { why: 'busted' }); }
+    if (p.dry && p.v < 3) { this.over = 'empty'; this.emit('over', { why: 'empty' }); }
+    else if (p.bust >= 1) { this.over = 'busted'; this.emit('over', { why: 'busted' }); }
   }
 }

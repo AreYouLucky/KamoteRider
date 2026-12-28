@@ -127,7 +127,8 @@ export class Shape {
     const c = new THREE.Color(color);
     if (gain) c.multiplyScalar(gain);
     const n = g.attributes.position.count, col = new Float32Array(n * 3), fin = new Float32Array(n * 2);
-    for (let i = 0; i < n; i++) { c.toArray(col, i * 3); fin.set(this.now, i * 2); }
+    const [f0, f1] = this.now, { r, g: gr, b } = c;
+    for (let i = 0; i < n; i++) { const k = i * 3; col[k] = r; col[k + 1] = gr; col[k + 2] = b; fin[i * 2] = f0; fin[i * 2 + 1] = f1; }
     g.setAttribute('color', new THREE.BufferAttribute(col, 3));
     g.setAttribute('finish', new THREE.BufferAttribute(fin, 2));
     (gain ? this.lit : this.solid).push(g);

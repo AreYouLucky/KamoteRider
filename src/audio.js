@@ -1,6 +1,7 @@
 // Engine, tyres and guns are made here with Web Audio. The music is in tune.js; the drums at the end only play without it. Voices, screams, horns, sirens and blasts are recordings from clips.js.
-import { CLIPS, LOOPS } from './clips.js';
+let CLIPS = {}, LOOPS = {}; // clips.js comes in the background, once the menu is there
 import { Tune } from './tune.js';
+import { bytes, pack, rest } from './bytes.js';
 // Each bike has its own voice: k = pitch, gears = how far the revs swing, g = loudness, wave of the two tones, f = brightness, lump = uneven beat
 const loudness = (b) => { // of a recorded line, every 30 ms
   const x = b.getChannelData(0), n = Math.round(b.sampleRate * 0.03), now = [], said = []; let sum = 0, top = 0.001;
@@ -19,13 +20,15 @@ const RADIO = 0.44; // the overdrive makes it loud already
 export class Sound {
   constructor() { this.muted = false; this.tune = new Tune(); this.lines = new Map(); this.clips = new Map(); }
   // Unpack all recordings on the loading screen. This works before the player has touched anything.
-  async unpack(tell) {
+  async unpack() {
+    ({ CLIPS, LOOPS } = await import('./clips.js'));
     const A = window.OfflineAudioContext || window.webkitOfflineAudioContext; if (!A) return;
-    const c = new A(1, 1, 44100), all = Object.keys(CLIPS); let n = 0;
-    await Promise.all(all.map(async (k) => {
-      try { const b = await c.decodeAudioData(Uint8Array.from(atob(CLIPS[k]), (q) => q.charCodeAt(0)).buffer); this.clips.set(k.replace('#', ''), b); if (k[0] !== '#') this.lines.set(k, Promise.resolve(Object.assign(b, { loud: loudness(b) }))); } catch { /* this one stays silent */ }
-      tell?.(++n / all.length);
-    }));
+    const c = new A(1, 1, 44100), decode = async (k) => {
+      try { const b = await c.decodeAudioData(bytes(CLIPS[k]).buffer); this.clips.set(k.replace('#', ''), b); if (k[0] !== '#') this.lines.set(k, Promise.resolve(Object.assign(b, { loud: loudness(b) }))); } catch { /* this one stays silent */ }
+    };
+    // The noises of the road first, then the lines, a few at a time so that the menu stays smooth
+    const all = Object.keys(CLIPS).sort((a, b) => (b[0] === '#') - (a[0] === '#'));
+    for (let i = 0; i < all.length;) { const n = pack.riding && all[i][0] !== '#' ? 1 : 3; await Promise.all(all.slice(i, i + n).map(decode)); i += n; await rest(300); if (this.ctx && Object.keys(LOOPS).every((k) => this.clips.has(k)) && !Object.keys(this.loops).length) this.record(); }
   }
   wake() {
     if (this.ctx) { this.ctx.resume(); return; }
@@ -67,7 +70,8 @@ export class Sound {
     scrape.buffer = this.noiseBuf; scrape.loop = true; band.type = 'bandpass'; band.Q.value = 2.5; band.frequency.value = 1800;
     scrape.connect(band).connect(this.tGain); scrape.start();
     this.qGain = this.gain(0); this.squeal = c.createOscillator(); this.squeal.type = 'triangle'; this.squeal.frequency.value = 1250; this.squeal.connect(this.qGain); this.squeal.start();
-    this.record();
+    this.loops = {}; this.last = {};
+    if (Object.keys(LOOPS).length && Object.keys(LOOPS).every((k) => this.clips.has(k))) this.record();
     this.tune.wire(c, this.duck);
     this.beat = 0;
     this.nextBeat = c.currentTime + 0.1;
@@ -124,12 +128,13 @@ export class Sound {
   phoneLine() { const c = this.ctx, hi = c.createBiquadFilter(), lo = c.createBiquadFilter(); hi.type = 'highpass'; hi.frequency.value = 420; hi.Q.value = 0.9; lo.type = 'lowpass'; lo.frequency.value = 3000; lo.Q.value = 1.2; hi.connect(lo); return Object.assign(hi, { connect: (n) => lo.connect(n) }); }
 
   // A recorded line. One at a time, and the rest of the noise steps back while it lasts.
-  speak(name, data, who) {
+  has(name) { return this.lines.has(name); }
+  speak(name, who) {
     const phone = who === 'tita', far = who === 'police';
     const c = this.ctx; if (!c) return;
     this.hush();
     const mine = (this.saying = { name, who }), lines = this.lines;
-    if (!lines.has(name)) lines.set(name, c.decodeAudioData(Uint8Array.from(atob(data), (q) => q.charCodeAt(0)).buffer).then((b) => Object.assign(b, { loud: loudness(b) })));
+    if (!lines.has(name)) { this.saying = null; return; }
     lines.get(name).then((buffer) => {
       if (this.saying !== mine) return;
       const s = c.createBufferSource(), g = c.createGain(), duck = this.duck.gain, t = c.currentTime;
@@ -201,6 +206,9 @@ export class Sound {
       case 'crash': { const { k, pan } = this.from(e, p); this.play('crash', 0.7 * k, { pan, rate: 0.9 + Math.random() * 0.2, gap: 0.1 }); break; }
       case 'near': this.noise(700, 2600, 0.2, 0.28, 'bandpass'); this.tone(520 + Math.min(12, sim.combo) * 50, 780 + sim.combo * 50, 0.1, 0.1, 'triangle'); { const o = nearest(sim.traffic, p, 14); if (o && Math.random() < 0.6) this.horn(o, p, 0.6); } break;
       case 'kamote': this.tone(700, 1250, 0.09, 0.13, 'triangle'); break;
+      case 'fuel': [330, 440, 660].forEach((f, i) => this.tone(f, f * 1.05, 0.12, 0.15, 'triangle', i * 0.07)); this.noise(900, 2600, 0.35, 0.1); break;
+      case 'lowfuel': for (const t of [0, 0.22, 0.44]) this.tone(988, 988, 0.12, 0.13, 'square', t); break;
+      case 'dry': this.tone(170, 45, 1.1, 0.2, 'sawtooth'); break;
       case 'repair': [440, 554, 659, 880].forEach((f, i) => this.tone(f, f, 0.14, 0.14, 'triangle', i * 0.06)); break;
       case 'redlight': this.tone(2300, 2150, 0.5, 0.16, 'square'); this.tone(2380, 2230, 0.5, 0.12, 'square'); break;
       case 'stage': [220, 277, 330].forEach((f, i) => this.tone(f, f, 0.3, 0.16, 'sawtooth', i * 0.1)); break;

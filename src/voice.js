@@ -1,5 +1,4 @@
 // What people say: a Filipino speaker (made with ElevenLabs) and one small line of text at the bottom.
-import { CLIPS } from './clips.js';
 // who, how often (1 = every time), and the lines. Shouts of pain have no text: see audio.js.
 const LINES = {
   start: ['me', 1, 'Bahala na si Batman!'],
@@ -85,6 +84,7 @@ export class Voice {
     if (!this.on || (this.call && !CALLS.has(key) && key !== 'busted') || (!must && (this.rest > 0 || Math.random() > often))) return false;
     if (must && this.left > 0.5 && key !== 'busted' && !CALLS.has(key)) return false; // let the other one finish
     const text = this.line(key);
+    if (!this.sound.muted && !this.sound.has(text)) return false; // still on its way
     this.left = 1 + text.length * 0.05; this.rest = this.left + 4 + Math.random() * 4;
     // Each word lights up as it is spoken: long words take longer
     const words = text.split(' '), all = words.reduce((a, w) => a + w.length + 1, 0); let sum = 0;
@@ -93,7 +93,7 @@ export class Voice {
     this.synced = this.heard = false;
     this.light(1);
     if (this.sound.muted) return true;
-    this.sound.speak(text, CLIPS[text], who);
+    this.sound.speak(text, who);
     this.synced = !!this.sound.saying && this.sound.ctx.state === 'running';
     if (this.synced) this.light(0);
     return true;

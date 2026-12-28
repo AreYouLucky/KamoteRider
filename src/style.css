@@ -48,6 +48,8 @@ body.mad #ragerow small { color: #fff; } body.mad #flash::before { content: ''; 
 #armor { background: var(--green) !important; }
 #armor.low { background: var(--red) !important; }
 #nitro { background: #5fc8ff !important; }
+#fuel { background: #ff9a2e !important; } #fuel.low { background: var(--red) !important; } #fuelrow svg { display: none; }
+#lowfuel { position: absolute; left: 50%; top: 132px; transform: translateX(-50%); white-space: nowrap; font: italic 800 20px/1.2 Archivo, sans-serif; color: #fff; background: rgba(11, 12, 15, .82); border-bottom: 3px solid #ff9a2e; padding: 6px 14px; }
 #bust { position: absolute; left: 50%; bottom: 24%; transform: translateX(-50%); text-align: center; font: italic 900 expanded 20px/1.3 Archivo, sans-serif; color: #fff; background: var(--red); padding: 10px 18px 12px; }
 #bust .bar { margin-top: 6px; }
 #behind i { position: absolute; bottom: 4px; width: 0; border: 15px solid transparent; border-top: 0; border-bottom: 20px solid var(--red); margin-left: -15px; opacity: 0; filter: drop-shadow(0 0 8px #2456ff); }
@@ -173,7 +175,9 @@ body.frozen #flash::before { content: ''; position: fixed; inset: 0; background:
 .touch #gauges { position: static; display: block; width: auto; } .touch #gauges > * { position: absolute; }
 .touch #speedo { top: calc(max(14px, var(--st)) + 6px); right: calc(max(20px, var(--sr)) + 122px); } .touch #speedo span { font-size: 26px; } .touch #speedo small { font-size: 12px; margin-left: 4px; }
 .touch #gauges label { left: max(20px, var(--sl)); top: calc(max(16px, var(--st)) + 50px); width: 126px; font-size: 0; display: block; } .touch #gauges label > span { display: none; } .touch #gauges label .bar { height: 7px; }
-.touch #gauges label:last-child { display: none; } .touch #gauges #stolen { top: calc(max(16px, var(--st)) + 61px); }
+.touch #gauges label:last-child { display: none; } .touch #gauges #stolen { top: calc(max(16px, var(--st)) + 72px); }
+.touch #gauges #fuelrow { top: calc(max(16px, var(--st)) + 61px); } .touch #fuelrow svg { display: block; position: absolute; left: 131px; top: -4px; width: 14px; height: 14px; fill: #ff9a2e; }
+.touch #lowfuel { font-size: 15px; padding: 4px 11px; top: calc(max(8px, var(--st)) + 40px); }
 .touch #ragerow { position: absolute; top: 72px; left: 0; width: 126px; margin: 0; } .touch #ragerow .bar { height: 4px; } #ragerow.none { visibility: hidden; }
 .touch #turns { top: max(12px, var(--st)); left: calc(max(20px, var(--sl)) + 172px); } .touch #turns canvas { width: 60px; height: 76px; } .touch #turns b, .touch #turns small { display: none; }
 .touch #boss { top: calc(max(16px, var(--st)) + 8px); width: 26cqw; } .touch #bossname { display: none; } .touch #boss .bar { height: 6px; }
